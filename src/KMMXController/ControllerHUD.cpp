@@ -375,9 +375,9 @@ void KMMXController::drawOLEDAccelerometer(const SensorData& sensors) {
     using namespace OLEDLayout;
     auto* u8g2 = oledDisplay.getU8g2();
 
-    // Map accel to screen coordinates (invert Y for intuitive display)
-    int crosshairX = ACCEL_CENTER_X + (int)(sensors.accelX * ACCEL_RANGE / GRAVITY);
-    int crosshairY = ACCEL_CENTER_Y - (int)(sensors.accelZ * ACCEL_RANGE / GRAVITY);
+    // Map fused pitch/roll (±90° = box edge) to screen; same axes as the old accelX/accelZ mapping
+    int crosshairX = ACCEL_CENTER_X + (int)(sensors.pitch * ACCEL_RANGE / 90.0f);
+    int crosshairY = ACCEL_CENTER_Y - (int)(sensors.roll * ACCEL_RANGE / 90.0f);
 
     // Clamp to screen bounds (optimized fastClamp)
     crosshairX = fastClamp<int>(crosshairX, ACCEL_MIN_X, ACCEL_MAX_X);
