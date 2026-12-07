@@ -18,16 +18,7 @@
 #include "Devices/LEDMatrixDisplay/Hub75DMA.h"
 #include "Devices/HornLED/HornLED.h"
 
-// Conditional accelerometer based on board capabilities
-#if ACCEL_TYPE_MPU6050
-    #include "Devices/Accelerometer/MPU6050.h"
-    typedef MPU6050 AccelerometerType;
-#elif ACCEL_TYPE_LIS3DH
-    #include "Devices/Accelerometer/LIS3DH.h"
-    typedef LIS3DH AccelerometerType;
-#else
-    #error "No accelerometer type defined! Check board pin configuration."
-#endif
+#include "Devices/Accelerometer/MPU6050.h"
 
 #if HAS_FAN_CONTROL
     #include "Devices/Fan/Fan.h"
@@ -88,7 +79,7 @@ class KMMXController {
     RGBStatus statusLED = RGBStatus(RGB_STATUS_PIN);
     CheekPanel cheekPanel = CheekPanel(argbCount, ARGB_PIN);
     HornLED hornLED;
-    AccelerometerType accelerometer;  // LIS3DH or MPU6050 based on board capabilities
+    MPU6050 accelerometer;
     std::unique_ptr<IProximitySensor> proximitySensor;  // Auto-detected proximity sensor (VL6180X or APDS9930)
     SSD1306 oledDisplay;
     #if HAS_FAN_CONTROL
@@ -96,7 +87,7 @@ class KMMXController {
     #endif
     SensorData currentSensor;  // latest sample, written/read on the render task only
     portMUX_TYPE orientationMux = portMUX_INITIALIZER_UNLOCKED;
-    Orientation::Snapshot orientation = {ACCEL_TYPE_MPU6050 ? Orientation::Unavailable : Orientation::Unsupported};
+    Orientation::Snapshot orientation = {Orientation::Unavailable};
     TaskHandle_t sensorTaskHandle;
     TaskHandle_t renderTaskHandle = nullptr;
     using ControlHandler = void (KMMXController::*)(int);

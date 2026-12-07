@@ -37,6 +37,5 @@ void BaseProximitySensor::initializeBuffer() {
     }
     bufferIndex = 0;
     bufferFilled = false;
-    readSkipCounter = 0;
     cachedProximity = 0;
 }

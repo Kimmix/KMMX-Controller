@@ -24,8 +24,7 @@ protected:
     int bufferIndex = 0;
     bool bufferFilled = false;
 
-    // Throttling for performance optimization
-    uint8_t readSkipCounter = 0;
+    // Last filtered reading, returned when no new sample is available
     uint16_t cachedProximity = 0;
 
     /** Add proximity reading to circular buffer */

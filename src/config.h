@@ -20,12 +20,10 @@
 // SECTION 1: Board Selection & Hardware Capabilities
 // ============================================================================
 
-#if defined(BOARD_KMMX_V2)
-    #include "../boards/kmmx-protogen-v2pins.h"
-#elif defined(BOARD_KMMX_V4)
+#if defined(BOARD_KMMX_V4)
     #include "../boards/kmmx-protogen-v4pins.h"
 #else
-    #error "Unknown board! Define BOARD_KMMX_V2 or BOARD_KMMX_V4"
+    #error "Unknown board! Define BOARD_KMMX_V4 (V2 lives on its own branch)"
 #endif
 
 #ifndef BOARD_NAME

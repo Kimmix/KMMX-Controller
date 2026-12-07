@@ -18,7 +18,7 @@
  * - Median filtering for noise rejection (via base class)
  * - Automatic normalization to 0-1023 range
  * - I2C communication (default address 0x29)
- * - Throttled reads for performance optimization (~60ms update rate)
+ * - Continuous ranging with non-blocking reads (~50ms update rate)
  */
 class VL6180XSensor : public BaseProximitySensor {
    private:
@@ -29,9 +29,9 @@ class VL6180XSensor : public BaseProximitySensor {
     static constexpr uint8_t VL6180X_MIN_RANGE = 50;        // Minimum valid range in mm (ignore very close readings)
     static constexpr uint8_t VL6180X_ERROR_THRESHOLD = 250; // Values above this are errors
 
-    // Performance optimization: skip sensor reads to reduce I2C overhead
-    // The VL6180X is slow (~30ms per read), so we only read every N calls
-    static constexpr uint8_t READ_SKIP_COUNT = 3;  // Read every 3rd call (60ms @ 20ms sensor task)
+    // Continuous ranging period. Must exceed one measurement (30ms max convergence
+    // set in setup() plus readout), so the sensor never blocks the sensor task.
+    static constexpr uint16_t RANGE_PERIOD_MS = 50;
 
     /**
      * Normalize distance reading to 0-1023 range.

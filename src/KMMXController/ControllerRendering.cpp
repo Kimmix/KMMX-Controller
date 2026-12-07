@@ -4,7 +4,8 @@
 
 void KMMXController::update() {
     const bool onRenderTask = renderTaskHandle && xTaskGetCurrentTaskHandle() == renderTaskHandle;
-    // The OLED I2C flush blocks ~44ms, so it runs on the loop task (core 1), never the render task.
+    // An OLED I2C flush can block up to ~44ms (full redraw; usually only a few changed tiles),
+    // so it runs on the loop task (core 1), never the render task.
     // It only reads render state (pointers/enums), so a stale value is the worst case.
     if (oledInitialized && !onRenderTask) updateOLED();
     if (renderTaskHandle && !onRenderTask) return;

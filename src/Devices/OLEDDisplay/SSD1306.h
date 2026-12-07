@@ -8,6 +8,10 @@ class SSD1306 {
    private:
     U8G2_SSD1306_128X64_NONAME_F_HW_I2C* u8g2;
 
+    // Copy of what the panel currently shows, so update() only sends changed tiles
+    static constexpr size_t BUFFER_SIZE = 128 * 64 / 8;
+    uint8_t sentBuffer[BUFFER_SIZE] = {};
+
    public:
     /**
      * @brief Constructor for the SSD1306 class.
@@ -31,7 +35,10 @@ class SSD1306 {
     void clear();
 
     /**
-     * @brief Send buffer to display (must call after drawing).
+     * @brief Send changed 8x8 tiles of the buffer to the display (must call after drawing).
+     *
+     * A full flush holds the shared I2C bus for ~25-45ms; sending only the tiles
+     * that differ from the last flush keeps the sensors' reads from waiting on it.
      */
     void update();
 

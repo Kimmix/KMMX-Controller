@@ -26,7 +26,7 @@
 - **Animated eyes and mouth** on HUB75 LED matrices: blinking, emotes, custom bitmap expressions
 - **Audio-reactive visemes** from an I2S microphone
 - **Boop sensing** with an APDS9930 or VL6180X proximity sensor
-- **Motion reactions** from a LIS3DH (V2) or MPU6050 (V4) IMU
+- **Motion reactions** from an MPU6050 IMU
 - **BLE control** of expressions, brightness, colours, fan and settings; see [BLE_INTERFACE.md](BLE_INTERFACE.md)
 - **Extras:** WS2812/SK6812 accent LEDs, SSD1306 OLED HUD, PWM fan (V4)
 
@@ -77,18 +77,9 @@ A small game mode for the face: enable it over BLE, and each completed boop spin
 
 The controller advertises a single GATT service with about 25 characteristics: brightness, colour modes, eye and mouth state, viseme tuning, LED colours, motion flags, glitch, orientation, slot machine and (V4) fan speed. No pairing is required. Full spec: [BLE_INTERFACE.md](BLE_INTERFACE.md).
 
-## V2 and V4
-
-| | V2 | V4 |
-| --- | --- | --- |
-| IMU | LIS3DH | MPU6050 |
-| Status LED | WS2812 (IO45) | SK6812 (IO38) |
-| Fan | none | PWM, 25 kHz |
-| PSRAM | none | 8 MB |
-
 ## Hardware
 
-Current target is **Controller V4**; V2 is still supported.
+Current target is **Controller V4**. V2 is deprecated on `main` and maintained on its own branch.
 
 <div align="center">
 <img src="doc/ControllerV4.3_real.webp" alt="KMMX Controller V4 assembled board" width="48%">
@@ -99,10 +90,10 @@ Custom PCB designed in collaboration with [Tas.Polar](https://github.com/BaiTian
 
 | Part | Notes |
 | --- | --- |
-| Controller | KMMX V2/V4 ESP32-S3 board, or any ESP32-S3 with matching pin changes |
+| Controller | KMMX V4 ESP32-S3 board, or any ESP32-S3 with matching pin changes |
 | Display | HUB75 panels, 64x32 recommended |
 | Proximity | APDS9930 or VL6180X (optional) |
-| IMU | LIS3DH (V2) / MPU6050 (V4) (optional) |
+| IMU | MPU6050 (optional) |
 | Microphone | I2S module (optional) |
 | LEDs / HUD / fan | WS2812 or SK6812, SSD1306 OLED, PWM fan (all optional) |
 | Power | 5V, sized for your panels |
@@ -115,12 +106,11 @@ Custom PCB designed in collaboration with [Tas.Polar](https://github.com/BaiTian
 ```bash
 pio run -e KimmixControllerV4 -t upload     # V4 (debug)
 pio run -e KimmixControllerV4-release -t upload   # V4 (release, no serial logging)
-pio run -e KimmixControllerV2 -t upload     # V2 (debug)
 ```
 
 Where to configure things:
 
-- Pins: `boards/kmmx-protogen-v*pins.h`
+- Pins: `boards/kmmx-protogen-v4pins.h`
 - Matrix, animation, sensor and feature flags: `src/config.h`
 - Drivers: `src/Devices/`
 - BLE service and characteristics: [BLE_INTERFACE.md](BLE_INTERFACE.md)

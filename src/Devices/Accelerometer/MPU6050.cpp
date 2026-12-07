@@ -36,7 +36,7 @@ sensors_event_t* MPU6050::getSensorEvent() {
         // This just returns the cached accel data
     } else {
         // Return safe default values if sensor not initialized
-        // Simulate normal gravity when upright (same as LIS3DH default)
+        // Simulate normal gravity when upright
         accelEvent.acceleration.x = 0.0f;
         accelEvent.acceleration.y = -9.8f;  // Default gravity when upright
         accelEvent.acceleration.z = 0.0f;

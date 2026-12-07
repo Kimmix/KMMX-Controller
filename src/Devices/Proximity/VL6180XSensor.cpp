@@ -62,6 +62,9 @@ bool VL6180XSensor::setup() {
         return false;
     }
 
+    // Let the sensor range on its own; read() only collects finished results
+    sensor.startRangeContinuous(RANGE_PERIOD_MS);
+
     sensorInitialized = true;
     return true;
 }
@@ -69,9 +72,9 @@ bool VL6180XSensor::setup() {
 /**
  * Read and process data from the sensor.
  *
- * PERFORMANCE OPTIMIZATION: Skip sensor reads to reduce I2C overhead.
- * The VL6180X is inherently slow (~30ms per read). Instead of trying to make it faster,
- * we read it less frequently. For boop detection, 60ms update rate is still very responsive.
+ * Non-blocking: the sensor ranges continuously in the background, so this only
+ * checks the "new sample ready" flag (one register read) and collects the result
+ * when there is one. Otherwise the last filtered value is returned.
  */
 void VL6180XSensor::read(uint16_t *proximityData) {
     if (!sensorInitialized) {
@@ -80,34 +83,20 @@ void VL6180XSensor::read(uint16_t *proximityData) {
         return;
     }
 
-    // Throttle sensor reads - only read every READ_SKIP_COUNT calls
-    readSkipCounter++;
-    if (readSkipCounter < READ_SKIP_COUNT) {
-        // Return cached value (no sensor read = no blocking!)
+    // Bits 2:0 == 0b100 means a new range sample is ready
+    if ((sensor.readReg(VL6180X::RESULT__INTERRUPT_STATUS_GPIO) & 0x07) != 0x04) {
         *proximityData = cachedProximity;
         return;
     }
 
-    // Time to do an actual sensor read
-    readSkipCounter = 0;
-
-    // Read distance from sensor (blocking, but only happens every 60ms)
-    uint8_t distance = sensor.readRangeSingleMillimeters();
-
-    if (sensor.timeoutOccurred()) {
-        // Use last valid reading on timeout
-        *proximityData = cachedProximity;
-        return;
-    }
+    const uint8_t distance = sensor.readReg(VL6180X::RESULT__RANGE_VAL);
+    sensor.writeReg(VL6180X::SYSTEM__INTERRUPT_CLEAR, 0x01);
 
     // Normalize distance to 0-1023 range
     uint16_t normalized = normalizeDistance(distance);
 
     // Add to buffer and apply median filter (via base class)
     addProximityToBuffer(normalized);
-    uint16_t filtered = medianFilter();
-
-    // Cache result for throttled reads
-    cachedProximity = filtered;
-    *proximityData = filtered;
+    cachedProximity = medianFilter();
+    *proximityData = cachedProximity;
 }

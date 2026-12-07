@@ -23,10 +23,6 @@
 #define HAS_FAN_CONTROL 1
 #define HAS_EXTERNAL_ANTENNA 0
 
-// Sensor capabilities
-#define ACCEL_TYPE_LIS3DH 0
-#define ACCEL_TYPE_MPU6050 1
-
 // LED capabilities
 #define STATUS_LED_TYPE_WS2812 0
 #define STATUS_LED_TYPE_SK6812 1

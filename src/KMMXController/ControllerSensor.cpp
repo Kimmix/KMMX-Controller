@@ -59,11 +59,9 @@ void KMMXController::readSensorTask(void* parameter) {
         SensorData data;
 
         // Update IMU sensor (reads accel + gyro, updates fusion filter)
-        #if ACCEL_TYPE_MPU6050
         if (ctrl->accelerometerInitialized) {
             ctrl->accelerometer.update();  // MPU6050: read both sensors + update fusion
         }
-        #endif
 
         // Read accelerometer data (handles uninitialized state internally)
         sensors_event_t* accelEvent = ctrl->accelerometer.getSensorEvent();
@@ -77,8 +75,7 @@ void KMMXController::readSensorTask(void* parameter) {
         dsps_dotprod_f32(accelVec, accelVec, &dotProduct, 3);
         data.accelMagnitude = sqrtf(dotProduct);
 
-        // Read gyroscope and fusion data (MPU6050 only)
-        #if ACCEL_TYPE_MPU6050
+        // Read gyroscope and fusion data
         if (ctrl->accelerometerInitialized) {
             sensors_event_t* gyroEvent = ctrl->accelerometer.getGyroEvent();
             data.gyroX = gyroEvent->gyro.x;
@@ -101,7 +98,6 @@ void KMMXController::readSensorTask(void* parameter) {
         portENTER_CRITICAL(&ctrl->orientationMux);
         ctrl->orientation = orientation;
         portEXIT_CRITICAL(&ctrl->orientationMux);
-        #endif
 
         // Read proximity (handles nullptr internally)
         data.proximity = ctrl->proximitySensor ? (ctrl->proximitySensor->read(&data.proximity), data.proximity) : 0;
@@ -150,13 +146,7 @@ Orientation::Snapshot KMMXController::getOrientation() {
 // ===========================
 
 bool KMMXController::initializeAccelerometer() {
-    #if ACCEL_TYPE_MPU6050
-        Serial.println("=== Accelerometer (MPU6050) ===");
-    #elif ACCEL_TYPE_LIS3DH
-        Serial.println("=== Accelerometer (LIS3DH) ===");
-    #else
-        Serial.println("=== Accelerometer (Unknown) ===");
-    #endif
+    Serial.println("=== Accelerometer (MPU6050) ===");
 
     bool success = accelerometer.setUp();
     Serial.println(success ? "✓ OK" : "✗ DISABLED - motion detection off");

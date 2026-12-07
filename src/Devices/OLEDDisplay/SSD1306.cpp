@@ -1,4 +1,5 @@
 #include "SSD1306.h"
+#include <cstring>
 
 SSD1306::SSD1306() {
     u8g2 = new U8G2_SSD1306_128X64_NONAME_F_HW_I2C(U8G2_R0, U8X8_PIN_NONE);
@@ -19,9 +20,10 @@ bool SSD1306::setup() {
     // Initialize display
     u8g2->begin();
 
-    // Clear the display
+    // Clear the display; the panel and sentBuffer now both hold a blank screen
     u8g2->clearBuffer();
     u8g2->sendBuffer();
+    memset(sentBuffer, 0, sizeof(sentBuffer));
 
     // Set default font
     u8g2->setFont(u8g2_font_ncenB08_tr);
@@ -36,7 +38,32 @@ void SSD1306::clear() {
 
 void SSD1306::update() {
     if (!u8g2) return;
-    u8g2->sendBuffer();
+
+    uint8_t* buffer = u8g2->getBufferPtr();
+    const uint8_t tileCols = u8g2->getBufferTileWidth();
+    const uint8_t tileRows = u8g2->getBufferTileHeight();
+    if (static_cast<size_t>(tileCols) * tileRows * 8 != BUFFER_SIZE) {
+        u8g2->sendBuffer();
+        return;
+    }
+
+    // Buffer layout: one row of tiles per 8-pixel page, 8 bytes per tile.
+    // Send each run of changed tiles in a row with one updateDisplayArea() call.
+    for (uint8_t ty = 0; ty < tileRows; ++ty) {
+        uint8_t* row = buffer + ty * tileCols * 8;
+        uint8_t* sentRow = sentBuffer + ty * tileCols * 8;
+        uint8_t tx = 0;
+        while (tx < tileCols) {
+            if (memcmp(row + tx * 8, sentRow + tx * 8, 8) == 0) {
+                ++tx;
+                continue;
+            }
+            const uint8_t start = tx;
+            while (tx < tileCols && memcmp(row + tx * 8, sentRow + tx * 8, 8) != 0) ++tx;
+            u8g2->updateDisplayArea(start, ty, tx - start, 1);
+        }
+        memcpy(sentRow, row, tileCols * 8);
+    }
 }
 
 void SSD1306::drawText(int16_t x, int16_t y, const char* text) {
