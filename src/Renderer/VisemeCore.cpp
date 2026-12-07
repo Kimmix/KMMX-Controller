@@ -54,7 +54,7 @@ bool operator==(const Settings& a, const Settings& b) {
     return a.threshold == b.threshold && a.gain == b.gain && a.response == b.response;
 }
 bool valid(const Settings& s) {
-    return std::isfinite(s.threshold) && s.threshold >= 300 && s.threshold <= 10000 &&
+    return std::isfinite(s.threshold) && s.threshold >= 50 && s.threshold <= 10000 &&
            std::isfinite(s.gain) && s.gain >= 0.25f && s.gain <= 4 && uint8_t(s.response) <= 2;
 }
 bool decodeSettings(const uint8_t* bytes, size_t size, Settings& settings) {
