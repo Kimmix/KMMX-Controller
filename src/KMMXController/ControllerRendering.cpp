@@ -1,7 +1,6 @@
 #include "KMMXController.h"
 #include "Network/BLE.h"
 #include "MotionDetectionConfig.h"
-extern BLEManager& bleManager;
 
 void KMMXController::update() {
     const bool onRenderTask = renderTaskHandle && xTaskGetCurrentTaskHandle() == renderTaskHandle;

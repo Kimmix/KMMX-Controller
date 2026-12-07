@@ -2,8 +2,10 @@
 #include "KMMXController/KMMXController.h"
 #include "Network/BLE.h"
 
-KMMXController controller;
-BLEManager& bleManager = BLEManager::getInstance(controller);
+// Built in setup(), not as globals: device constructors touch Serial and
+// peripherals, which aren't safe to use during static initialization.
+KMMXController* controller = nullptr;
+BLEManager* bleManager = nullptr;
 
 void setup() {
     #ifndef DISABLE_SERIAL_LOGGING
@@ -11,11 +13,15 @@ void setup() {
     delay(100); // Give serial time to initialize
     #endif
 
-    controller.setupSensors();
-    bleManager.setup();
+    static KMMXController controllerInstance;
+    controller = &controllerInstance;
+    bleManager = &BLEManager::getInstance(controllerInstance);
+
+    controller->setupSensors();
+    bleManager->setup();
 }
 
 void loop() {
-    controller.update();
-    bleManager.update();
+    controller->update();
+    bleManager->update();
 }

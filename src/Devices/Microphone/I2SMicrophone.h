@@ -1,14 +1,13 @@
 #pragma once
 
 #include <Arduino.h>
-#include <driver/i2s.h>
+#include <driver/i2s_std.h>
 #include "config.h"
 
 class I2SMicrophone {
    private:
-    bool installed = false;
-    bool i2s_install(uint32_t sampleRate, int samples);
-    bool i2s_setpin();
+    i2s_chan_handle_t rxHandle = nullptr;
+    bool enabled = false;
 
    public:
     I2SMicrophone();

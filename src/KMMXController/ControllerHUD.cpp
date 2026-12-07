@@ -3,7 +3,7 @@
 #include "Utils/Utils.h"  // Use optimized utility functions
 #include "MotionDetectionConfig.h"  // For tap magnitude constants
 
-extern BLEManager& bleManager;
+extern BLEManager* bleManager;
 
 // OLED Layout Constants
 namespace OLEDLayout {
@@ -250,7 +250,7 @@ void KMMXController::drawOLEDFaceMirror() {
 }
 
 void KMMXController::drawOLEDBluetooth() {
-    if (!bleManager.isConnected()) {
+    if (!bleManager->isConnected()) {
         return;
     }
 
