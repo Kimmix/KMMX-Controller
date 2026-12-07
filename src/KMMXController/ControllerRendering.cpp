@@ -34,9 +34,7 @@ void KMMXController::update() {
 void KMMXController::renderTask(void* parameter) {
     KMMXController* ctrl = static_cast<KMMXController*>(parameter);
 
-    // Calculate frame interval based on refresh rate
     int refreshRate = ctrl->display.getRefreshRate();
-    int frameDelayMs = max(1, 1000 / refreshRate);
     ctrl->renderRunning.store(true);
 
     // Initialize FPS counter with target rate
@@ -50,11 +48,10 @@ void KMMXController::renderTask(void* parameter) {
             else ctrl->acceptSensor(command.sample);
         }
         ctrl->update();
-        // Flip buffer to display the previously rendered frame
+        // Flip buffer to display the previously rendered frame. Since HUB75 3.1.1 this
+        // blocks until DMA has shown the new buffer, so the back buffer is safe to draw
+        // into right away. Any extra wait here costs a whole panel refresh per frame.
         ctrl->display.flipDMABuffer();
-
-        // Wait for DMA to complete the buffer swap (this is critical!)
-        vTaskDelay(pdMS_TO_TICKS(frameDelayMs));
 
         // Now render the next frame to the back buffer
         ctrl->display.clearScreen();
