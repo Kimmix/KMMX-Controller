@@ -15,17 +15,7 @@
 // Hardware Capability Flags
 // ============================================================================
 
-// Memory capabilities
-#define HAS_PSRAM 1
-#define PSRAM_SIZE_MB 8
-
-// Feature capabilities
 #define HAS_FAN_CONTROL 1
-#define HAS_EXTERNAL_ANTENNA 0
-
-// LED capabilities
-#define STATUS_LED_TYPE_WS2812 0
-#define STATUS_LED_TYPE_SK6812 1
 
 // ============================================================================
 // Pin Definitions
