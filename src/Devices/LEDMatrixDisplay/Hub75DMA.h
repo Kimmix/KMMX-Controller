@@ -285,10 +285,10 @@ class Hub75DMA {
     void drawFullscreen(const uint8_t* bitmap);
 
     /**
-     * @brief Draws an eye bitmap.
-     * @param bitmap Bitmap array
+     * @brief Draws an eye frame (a bitmap, or two neighbouring frames blended).
+     * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawEye(const uint8_t* bitmap);
+    void drawEye(const AnimFrame& frame);
 
     /**
      * @brief Draws left and right eye bitmaps.
@@ -312,10 +312,10 @@ class Hub75DMA {
     void drawNose(const uint8_t* bitmap);
 
     /**
-     * @brief Draws a mouth bitmap.
-     * @param bitmap Bitmap array
+     * @brief Draws a mouth frame (a bitmap, or two neighbouring frames blended).
+     * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawMouth(const uint8_t* bitmap);
+    void drawMouth(const AnimFrame& frame);
 
     /**
      * @brief Gets the last drawn eye bitmap pointer.
@@ -338,6 +338,17 @@ class Hub75DMA {
      * @param offsetY Y offset
      */
     void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY);
+
+    /**
+     * @brief Draws a frame at specified coordinates, mirrored onto the second panel.
+     * When the frame holds two bitmaps they are blended per pixel by frame.mix.
+     * @param frame Frame to draw
+     * @param imageWidth Width of the bitmap
+     * @param imageHeight Height of the bitmap
+     * @param offsetX X offset
+     * @param offsetY Y offset
+     */
+    void drawBitmap(const AnimFrame& frame, int imageWidth, int imageHeight, int offsetX, int offsetY);
 
     /**
      * @brief Draws left and right bitmaps at specified coordinates.

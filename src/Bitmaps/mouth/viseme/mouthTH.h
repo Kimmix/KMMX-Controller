@@ -2818,3 +2818,6 @@ static const uint8_t PROGMEM mouthTH60[700] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const mouthTHFrames[] = {mouthTH1, mouthTH2, mouthTH3, mouthTH4, mouthTH5, mouthTH6, mouthTH7, mouthTH8, mouthTH9, mouthTH10, mouthTH11, mouthTH12, mouthTH13, mouthTH14, mouthTH15, mouthTH16, mouthTH17, mouthTH18, mouthTH19, mouthTH20, mouthTH21, mouthTH22, mouthTH23, mouthTH24, mouthTH25, mouthTH26, mouthTH27, mouthTH28, mouthTH29, mouthTH30, mouthTH31, mouthTH32, mouthTH33, mouthTH34, mouthTH35, mouthTH36, mouthTH37, mouthTH38, mouthTH39, mouthTH40, mouthTH41, mouthTH42, mouthTH43, mouthTH44, mouthTH45, mouthTH46, mouthTH47, mouthTH48, mouthTH49, mouthTH50, mouthTH51, mouthTH52, mouthTH53, mouthTH54, mouthTH55, mouthTH56, mouthTH57, mouthTH58, mouthTH59, mouthTH60};
+static const Clip mouthTHClip = {mouthTHFrames, 60, 0};

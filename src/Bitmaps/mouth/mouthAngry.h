@@ -2818,3 +2818,6 @@ static const uint8_t PROGMEM mouthAngry60[700] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const mouthAngryFrames[] = {mouthAngry1, mouthAngry2, mouthAngry3, mouthAngry4, mouthAngry5, mouthAngry6, mouthAngry7, mouthAngry8, mouthAngry9, mouthAngry10, mouthAngry11, mouthAngry12, mouthAngry13, mouthAngry14, mouthAngry15, mouthAngry16, mouthAngry17, mouthAngry18, mouthAngry19, mouthAngry20, mouthAngry21, mouthAngry22, mouthAngry23, mouthAngry24, mouthAngry25, mouthAngry26, mouthAngry27, mouthAngry28, mouthAngry29, mouthAngry30, mouthAngry31, mouthAngry32, mouthAngry33, mouthAngry34, mouthAngry35, mouthAngry36, mouthAngry37, mouthAngry38, mouthAngry39, mouthAngry40, mouthAngry41, mouthAngry42, mouthAngry43, mouthAngry44, mouthAngry45, mouthAngry46, mouthAngry47, mouthAngry48, mouthAngry49, mouthAngry50, mouthAngry51, mouthAngry52, mouthAngry53, mouthAngry54, mouthAngry55, mouthAngry56, mouthAngry57, mouthAngry58, mouthAngry59, mouthAngry60};
+static const Clip mouthAngryClip = {mouthAngryFrames, 60, 40};

@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeSharp48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeSharpFrames[] = {eyeSharp1, eyeSharp2, eyeSharp3, eyeSharp4, eyeSharp5, eyeSharp6, eyeSharp7, eyeSharp8, eyeSharp9, eyeSharp10, eyeSharp11, eyeSharp12, eyeSharp13, eyeSharp14, eyeSharp15, eyeSharp16, eyeSharp17, eyeSharp18, eyeSharp19, eyeSharp20, eyeSharp21, eyeSharp22, eyeSharp23, eyeSharp24, eyeSharp25, eyeSharp26, eyeSharp27, eyeSharp28, eyeSharp29, eyeSharp30, eyeSharp31, eyeSharp32, eyeSharp33, eyeSharp34, eyeSharp35, eyeSharp36, eyeSharp37, eyeSharp38, eyeSharp39, eyeSharp40, eyeSharp41, eyeSharp42, eyeSharp43, eyeSharp44, eyeSharp45, eyeSharp46, eyeSharp47, eyeSharp48};
+static const Clip eyeSharpClip = {eyeSharpFrames, 48, 0};

@@ -2818,3 +2818,6 @@ static const uint8_t PROGMEM mouthAH60[700] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const mouthAHFrames[] = {mouthAH1, mouthAH2, mouthAH3, mouthAH4, mouthAH5, mouthAH6, mouthAH7, mouthAH8, mouthAH9, mouthAH10, mouthAH11, mouthAH12, mouthAH13, mouthAH14, mouthAH15, mouthAH16, mouthAH17, mouthAH18, mouthAH19, mouthAH20, mouthAH21, mouthAH22, mouthAH23, mouthAH24, mouthAH25, mouthAH26, mouthAH27, mouthAH28, mouthAH29, mouthAH30, mouthAH31, mouthAH32, mouthAH33, mouthAH34, mouthAH35, mouthAH36, mouthAH37, mouthAH38, mouthAH39, mouthAH40, mouthAH41, mouthAH42, mouthAH43, mouthAH44, mouthAH45, mouthAH46, mouthAH47, mouthAH48, mouthAH49, mouthAH50, mouthAH51, mouthAH52, mouthAH53, mouthAH54, mouthAH55, mouthAH56, mouthAH57, mouthAH58, mouthAH59, mouthAH60};
+static const Clip mouthAHClip = {mouthAHFrames, 60, 0};

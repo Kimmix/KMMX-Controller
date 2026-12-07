@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeRounded48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeRoundedFrames[] = {eyeRounded1, eyeRounded2, eyeRounded3, eyeRounded4, eyeRounded5, eyeRounded6, eyeRounded7, eyeRounded8, eyeRounded9, eyeRounded10, eyeRounded11, eyeRounded12, eyeRounded13, eyeRounded14, eyeRounded15, eyeRounded16, eyeRounded17, eyeRounded18, eyeRounded19, eyeRounded20, eyeRounded21, eyeRounded22, eyeRounded23, eyeRounded24, eyeRounded25, eyeRounded26, eyeRounded27, eyeRounded28, eyeRounded29, eyeRounded30, eyeRounded31, eyeRounded32, eyeRounded33, eyeRounded34, eyeRounded35, eyeRounded36, eyeRounded37, eyeRounded38, eyeRounded39, eyeRounded40, eyeRounded41, eyeRounded42, eyeRounded43, eyeRounded44, eyeRounded45, eyeRounded46, eyeRounded47, eyeRounded48};
+static const Clip eyeRoundedClip = {eyeRoundedFrames, 48, 33};

@@ -1,128 +1,117 @@
 #include "MouthState.h"
-#include "Utils/Utils.h"
 #include <Arduino.h>
 
-MouthState::MouthState(Hub75DMA* display) : display(display) {
-    // Initialize wah animation (60 frames, bouncy/elastic feel)
-    TimeBasedAnimation::init(wahAnim, mouthWahAnimation, wahLength, TimeBasedAnimation::CONFIG_WAH);
+namespace {
 
-    // Initialize idle breathing animation (60 frames, slow breathing)
-    TimeBasedAnimation::init(idleAnim, defaultAnimation, defaultAnimationLength, TimeBasedAnimation::CONFIG_BREATHING);
+// ---- Motions: how each expression enters and loops ----
+constexpr Motion smooth  = {250, 900, 0, 0, Curve::Smooth};
+constexpr Motion boop    = {250, 900 * boopLoopDurationPercent / 100, 0, 0, Curve::Smooth};
+constexpr Motion breathe = {250, 1500, 300, 400, Curve::Breathe};
+constexpr Motion wah     = {800, 800, 200, 200, Curve::Smooth};
+constexpr Motion hold    = {250, 0, 0, 0, Curve::Smooth};
 
-    // Initialize angry animation (20 frames, quick transition)
-    TimeBasedAnimation::init(angryAnim, mouthAngryAnimation, angryLength, TimeBasedAnimation::CONFIG_TRANSITION_END);
+// ---- Expressions that play a clip ----
+struct Expression {
+    MouthStateEnum state;
+    const Clip* clip;
+    const Motion* motion;
+};
 
-    // Initialize animations with transition + loop pattern
-    initAnimationData(boopData, viseme.getFrames(Viseme::OH), 60, 20,
-                      TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
-    boopData.loopAnim.config.durationMs = boopData.loopAnim.config.durationMs * boopLoopDurationPercent / 100;
+const Expression expressions[] = {
+    {MouthStateEnum::BOOP,     &Viseme::clip(Viseme::OH), &boop},
+    {MouthStateEnum::WAH,      &mouthWahClip,      &wah},
+    {MouthStateEnum::EH,       &mouthEhClip,       &hold},
+    {MouthStateEnum::POUT,     &mouthPoutClip,     &smooth},
+    {MouthStateEnum::DROOLING, &mouthDroolingClip, &breathe},
+    {MouthStateEnum::ANGRY,    &mouthAngryClip,    &smooth},
+    {MouthStateEnum::LOWER,    &mouthLowerClip,    &smooth},
+    {MouthStateEnum::SHOCK,    &mouthShockClip,    &smooth},
+    {MouthStateEnum::SMALL,    &mouthSmallClip,    &smooth},
+    {MouthStateEnum::WORRY,    &mouthWorryClip,    &smooth},
+};
 
-    // Eh: no loop (plays once)
-    initAnimationData(ehData, mouthEhAnimation, ehLength, 0, TimeBasedAnimation::CONFIG_ANTICIPATION);
-
-    // Pout: loop last 10 frames
-    initAnimationData(poutData, mouthPoutAnimation, poutLength, 20, TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
-
-    // Drooling: loop last 20 frames
-    initAnimationData(droolingData, mouthDroolingAnimation, droolingLength, 20, TimeBasedAnimation::CONFIG_BREATHING);
-
-    // Angry: loop last 20 frames
-    initAnimationData(angryNewData, mouthAngryNewAnimation, angryNewLength, 20, TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
-
-    // Lower: loop last 20 frames
-    initAnimationData(lowerData, mouthLowerAnimation, lowerLength, 20, TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
-
-    // Shock: loop last 20 frames
-    initAnimationData(shockData, mouthShockAnimation, shockLength, 20, TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
-
-    // Small: loop last 20 frames
-    initAnimationData(smallData, mouthSmallAnimation, smallLength, 20, TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
-
-    // Worry: loop last 20 frames
-    initAnimationData(worryData, mouthWorryAnimation, worryLength, 20, TimeBasedAnimation::CONFIG_SMOOTH_LOOP);
+const Expression* findExpression(MouthStateEnum state) {
+    for (const Expression& expression : expressions) {
+        if (expression.state == state) return &expression;
+    }
+    return nullptr;
 }
 
+// ---- Idle breathing ----
+struct Breath {
+    uint16_t inhaleMs;
+    uint16_t pauseEndMs;    // hold at the top
+    uint16_t pauseStartMs;  // hold at rest
+};
+constexpr Breath normalBreath = {1500, 300, 400};
+constexpr Breath slowBreath = {3500, 1600, 2200};
+constexpr float shallowBreath = 51.0f / 59;  // normal breaths reach this far along the idle clip; sighs go to the end
+
+// ---- Angry boop: snarl open on AH, then settle a little ----
+constexpr float angryBoopPeak = 19.0f / 59;
+constexpr float angryBoopHold = 12.0f / 59;
+constexpr uint16_t angryBoopOpenMs = 250;
+constexpr uint16_t angryBoopSettleMs = 120;
+
+bool inBoopRange(uint16_t proximity) {
+    return proximity > boopMinThreshold && proximity < boopMaxThreshold;
+}
+
+}  // namespace
+
+MouthState::MouthState(Hub75DMA* display) : display(display) {}
+
 void MouthState::startMic() {
-    visemeFrame = mouthDefault1;
+    visemePose = 0;
     if (viseme.initMic()) startVisemeTask();
 }
 
 void MouthState::update() {
     if (isReturning) {
-        display->drawMouth(TimeBasedAnimation::update(returnAnim));
-        if (TimeBasedAnimation::isComplete(returnAnim)) {
+        display->drawMouth(player.update());
+        if (player.atNeutral()) {
             isReturning = false;
             applyState(pendingState, pendingPersistent, pendingDuration);
         }
         return;
     }
 
-    if (customResetDuration > 0) {
-        if (millis() - stateStartTime >= customResetDuration) {
-            customResetDuration = 0;
-            setState(prevState, false, 0);
-            return;
-        }
+    if (customResetDuration > 0 && millis() - stateStartTime >= customResetDuration) {
+        customResetDuration = 0;
+        setState(prevState, false, 0);
+        return;
     }
 
     switch (currentState) {
         case MouthStateEnum::IDLE:
-            movingMouth();
-            drawDefault();
+            breathe();
             break;
         case MouthStateEnum::BOOP:
             if (boopCompleted) {
-                display->drawMouth(boopData.frames[boopData.frameCount - 1]);
-            } else if (sensorData.proximity > boopMinThreshold && sensorData.proximity < boopMaxThreshold) {
-                display->drawMouth(boopData.frames[TimeBasedAnimation::boopFrame(boopData.transitionAnim, sensorData.proximity, boopData.frameCount)]);
-            } else {
-                playAnimationWithLoop(boopData);
+                player.hold(Viseme::clip(Viseme::OH), Viseme::clip(Viseme::OH).last());
+            } else if (inBoopRange(sensorData.proximity)) {
+                display->drawMouth(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * Viseme::clip(Viseme::OH).last()));
+                return;
             }
             break;
         case MouthStateEnum::ANGRYBOOP:
             angryBoop();
             break;
         case MouthStateEnum::TALKING:
-            display->drawMouth(visemeFrame);
-            break;
-        case MouthStateEnum::WAH: {
-            const uint8_t* wahFrame = TimeBasedAnimation::update(wahAnim);
-            display->drawMouth(wahFrame);
-            break;
-        }
-        case MouthStateEnum::EH:
-            playAnimationWithLoop(ehData);
-            break;
-        case MouthStateEnum::POUT:
-            playAnimationWithLoop(poutData);
-            break;
-        case MouthStateEnum::DROOLING:
-            playAnimationWithLoop(droolingData);
-            break;
-        case MouthStateEnum::ANGRY:
-            playAnimationWithLoop(angryNewData);
-            break;
-        case MouthStateEnum::LOWER:
-            playAnimationWithLoop(lowerData);
-            break;
-        case MouthStateEnum::SHOCK:
-            playAnimationWithLoop(shockData);
-            break;
-        case MouthStateEnum::SMALL:
-            playAnimationWithLoop(smallData);
-            break;
-        case MouthStateEnum::WORRY:
-            playAnimationWithLoop(worryData);
+            talk();
             break;
         default:
             break;
     }
+    display->drawMouth(player.update());
 }
 
 void MouthState::setState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs) {
     if (isReturning) {
         if (newState == currentState) {
+            // Cancelled: carry on with the current expression from wherever the exit got to
             isReturning = false;
+            if (findExpression(currentState)) player.resume();
         } else {
             pendingState = newState;
             pendingPersistent = isPersistent;
@@ -131,11 +120,9 @@ void MouthState::setState(MouthStateEnum newState, bool isPersistent, unsigned l
         return;
     }
 
-    const uint8_t** frames;
-    uint8_t frameCount;
-    if (currentState != newState && getAnimationFrames(currentState, frames, frameCount)) {
-        TimeBasedAnimation::init(returnAnim, frames, frameCount, TimeBasedAnimation::CONFIG_TRANSITION_END);
-        returnAnim.isReversing = true;
+    // Play back to neutral first, so the next state starts from the same face
+    if (newState != currentState && !player.atNeutral()) {
+        player.exit();
         isReturning = true;
         pendingState = newState;
         pendingPersistent = isPersistent;
@@ -149,56 +136,18 @@ void MouthState::setState(MouthStateEnum newState, bool isPersistent, unsigned l
 void MouthState::applyState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs) {
     if (newState != MouthStateEnum::BOOP) boopCompleted = false;
 
-    // Mark as transitioning if state is changing
-    if (currentState != newState) {
-        isTransitioning = true;
+    if (const Expression* expression = findExpression(newState)) {
+        player.play(*expression->clip, *expression->motion);
+    } else if (newState == MouthStateEnum::ANGRYBOOP) {
+        angryBoopSettled = false;
+        player.glide(Viseme::clip(Viseme::AH), angryBoopPeak * Viseme::clip(Viseme::AH).last(), angryBoopOpenMs);
     }
+    // IDLE starts its next breath and TALKING follows the mic from the next update
 
-    // State-specific initialization
-    switch (newState) {
-        case MouthStateEnum::BOOP:
-            resetAnimation(boopData);
-            break;
-        case MouthStateEnum::ANGRYBOOP:
-            TimeBasedAnimation::reset(angryAnim);
-            break;
-        case MouthStateEnum::WAH:
-            TimeBasedAnimation::reset(wahAnim);
-            break;
-        case MouthStateEnum::EH:
-            resetAnimation(ehData);
-            break;
-        case MouthStateEnum::POUT:
-            resetAnimation(poutData);
-            break;
-        case MouthStateEnum::DROOLING:
-            resetAnimation(droolingData);
-            break;
-        case MouthStateEnum::ANGRY:
-            resetAnimation(angryNewData);
-            break;
-        case MouthStateEnum::LOWER:
-            resetAnimation(lowerData);
-            break;
-        case MouthStateEnum::SHOCK:
-            resetAnimation(shockData);
-            break;
-        case MouthStateEnum::SMALL:
-            resetAnimation(smallData);
-            break;
-        case MouthStateEnum::WORRY:
-            resetAnimation(worryData);
-            break;
-        default:
-            break;
-    }
-
-    // Update state and timestamp
     currentState = newState;
     stateStartTime = millis();
-    customResetDuration = durationMs;  // Store custom duration (0 = infinite)
+    customResetDuration = durationMs;  // 0 = infinite
 
-    // Only save as previous state if persistent
     if (isPersistent) {
         savePrevState(currentState);
     }
@@ -228,70 +177,66 @@ void MouthState::setBoopCompleted(bool completed) {
 
 void MouthState::releaseBoop(unsigned long durationMs) {
     boopCompleted = false;
-    isTransitioning = false;
-    TimeBasedAnimation::reset(boopData.loopAnim, boopData.loopFrameCount - 1);
+    player.loop();
     stateStartTime = millis();
     customResetDuration = durationMs;
 }
 
-void MouthState::drawDefault() {
-    display->drawMouth(mouthFrame);
-}
-
-void MouthState::playAnimationWithLoop(MouthAnimationData& animData) {
-    display->drawMouth(TimeBasedAnimation::playWithLoop(animData.transitionAnim, animData.loopAnim, animData.loopFrameCount > 0,
-                                                       animData.frames[animData.frameCount - 1], isTransitioning));
-}
-
 void MouthState::setSlowAnimation(bool slow) {
-    slowIdleAnimation = slow;
-    if (slow) {
-        TimeBasedAnimation::setConfig(idleAnim, TimeBasedAnimation::CONFIG_BREATHING_SLOW);
+    slowIdleAnimation = slow;  // takes effect from the next breath
+}
+
+// ---------------- Idle breathing ----------------
+
+void MouthState::breathe() {
+    if (player.moving()) return;
+    if (player.pose() > 0) {
+        // At the top: hold, then a slower exhale back to rest
+        player.glide(mouthDefaultClip, 0, exhaleMs, Curve::Breathe, pauseEndMs);
     } else {
-        TimeBasedAnimation::setConfig(idleAnim, TimeBasedAnimation::CONFIG_BREATHING);
-    }
-    idleAnim.frameCount = defaultAnimationLength;
-}
-
-void MouthState::movingMouth() {
-    const bool wasReversing = idleAnim.isReversing;
-    mouthFrame = TimeBasedAnimation::update(idleAnim);
-
-    if (!wasReversing && idleAnim.isReversing && idleSigh) {
-        idleAnim.config.durationMs = idleAnim.config.durationMs * 6 / 5;
-    } else if (wasReversing && !idleAnim.isReversing) {
-        const TimeBasedAnimConfig& base = slowIdleAnimation
-                                              ? TimeBasedAnimation::CONFIG_BREATHING_SLOW
-                                              : TimeBasedAnimation::CONFIG_BREATHING;
-        const bool recoveryBreath = idleSigh;
-        idleSigh = !recoveryBreath && --breathsUntilSigh == 0;
-        if (idleSigh) breathsUntilSigh = random(10, 21);
-
-        idleAnim.frameCount = idleSigh ? defaultAnimationLength
-                                      : recoveryBreath ? 52 : random(52, defaultAnimationLength + 1);
-        const unsigned long depth = idleAnim.frameCount - 52;
-        const unsigned long durationPercent = 90 + depth * 20 / (defaultAnimationLength - 52);
-        const unsigned long pausePercent = 75 + depth * 50 / (defaultAnimationLength - 52);
-        idleAnim.config.durationMs = base.durationMs * durationPercent / 100;
-        idleAnim.config.pauseAtStartMs = base.pauseAtStartMs * pausePercent / 100;
-        idleAnim.config.pauseAtEndMs = base.pauseAtEndMs * pausePercent / 100 * (idleSigh ? 2 : 1);
+        const Breath& base = slowIdleAnimation ? slowBreath : normalBreath;
+        startBreath(base.pauseStartMs);
     }
 }
+
+void MouthState::startBreath(uint16_t restMs) {
+    const Breath& base = slowIdleAnimation ? slowBreath : normalBreath;
+
+    // A sigh comes every 10-20 breaths and is followed by one shallow recovery breath
+    const bool recovery = idleSigh;
+    idleSigh = !recovery && --breathsUntilSigh == 0;
+    if (idleSigh) breathsUntilSigh = random(10, 21);
+
+    // depth: 0 = normal breath, 1 = deepest sigh. Deeper breaths are a little slower and pause longer.
+    const float depth = idleSigh ? 1.0f : recovery ? 0.0f : random(0, 9) / 8.0f;
+    const unsigned long inhaleMs = base.inhaleMs * (90 + depth * 20) / 100;
+    const float pauseScale = (75 + depth * 50) / 100;
+    exhaleMs = inhaleMs * 1.4f * (idleSigh ? 1.2f : 1.0f);  // a relaxed exhale is slower than the inhale
+    pauseEndMs = base.pauseEndMs * pauseScale * (idleSigh ? 2 : 1);
+
+    const float pose = (shallowBreath + (1 - shallowBreath) * depth) * mouthDefaultClip.last();
+    player.glide(mouthDefaultClip, pose, inhaleMs, Curve::Breathe, restMs * pauseScale);
+}
+
+// ---------------- Boop / lip sync ----------------
 
 void MouthState::angryBoop() {
-    const uint8_t* currentFrame = TimeBasedAnimation::update(angryAnim);
-
-    if (isTransitioning) {
-        display->drawMouth(currentFrame);
-
-        // Check if transition animation is complete
-        if (TimeBasedAnimation::isComplete(angryAnim)) {
-            isTransitioning = false;
-        }
-    } else {
-        // Hold at frame near the end (angryLength - 8)
-        display->drawMouth(mouthAngryAnimation[angryLength - 8]);
+    if (!angryBoopSettled && !player.moving()) {
+        angryBoopSettled = true;
+        player.glide(Viseme::clip(Viseme::AH), angryBoopHold * Viseme::clip(Viseme::AH).last(), angryBoopSettleMs);
     }
+}
+
+void MouthState::talk() {
+    const uint16_t packed = visemePose;
+    const uint8_t opening = packed & 0xFF;
+    if (opening == 0) {
+        player.hold(mouthDefaultClip, 0);  // closed: the idle rest frame
+        return;
+    }
+    // Openings 1..openingSteps walk the shape's strip from its first frame to its last
+    const Clip& clip = Viseme::clip(packed >> 8);
+    player.hold(clip, float(opening - 1) / (Viseme::openingSteps - 1) * clip.last());
 }
 
 void MouthState::startVisemeTask() {
@@ -304,45 +249,9 @@ void MouthState::visemeRenderingTask(void* parameter) {
     auto* mouthState = static_cast<MouthState*>(parameter);
     while (true) {
         const bool talking = mouthState->getState() == MouthStateEnum::TALKING;
-        mouthState->visemeFrame = mouthState->viseme.renderViseme(talking);
+        const Viseme::Pose pose = mouthState->viseme.renderViseme(talking);
+        mouthState->visemePose = uint16_t(pose.shape << 8 | pose.opening);
         if (mouthState->viseme.snapshot().status.mic == LipSync::MicState::ReadError)
             vTaskDelay(pdMS_TO_TICKS(20));
-    }
-}
-
-void MouthState::initAnimationData(MouthAnimationData& data, const uint8_t** frames, uint8_t frameCount,
-                                   uint8_t loopFrameCount, const TimeBasedAnimConfig& loopConfig) {
-    data.frames = frames;
-    data.frameCount = frameCount;
-    data.loopFrameCount = loopFrameCount;
-
-    // Initialize transition animation (full animation, plays once)
-    TimeBasedAnimation::init(data.transitionAnim, frames, frameCount, TimeBasedAnimation::CONFIG_TRANSITION_END);
-    if (loopFrameCount > 0) {
-        TimeBasedAnimation::init(data.loopAnim, &frames[frameCount - loopFrameCount], loopFrameCount, loopConfig);
-    }
-}
-
-void MouthState::resetAnimation(MouthAnimationData& data) {
-    TimeBasedAnimation::reset(data.transitionAnim);
-    if (data.loopFrameCount > 0) {
-        TimeBasedAnimation::reset(data.loopAnim);
-    }
-}
-
-bool MouthState::getAnimationFrames(MouthStateEnum state, const uint8_t**& frames, uint8_t& frameCount) {
-    switch (state) {
-        case MouthStateEnum::BOOP: frames = boopData.frames; frameCount = boopData.frameCount; return true;
-        case MouthStateEnum::ANGRYBOOP: frames = mouthAngryAnimation; frameCount = angryLength; return true;
-        case MouthStateEnum::WAH: frames = mouthWahAnimation; frameCount = wahLength; return true;
-        case MouthStateEnum::EH: frames = ehData.frames; frameCount = ehData.frameCount; return true;
-        case MouthStateEnum::POUT: frames = poutData.frames; frameCount = poutData.frameCount; return true;
-        case MouthStateEnum::DROOLING: frames = droolingData.frames; frameCount = droolingData.frameCount; return true;
-        case MouthStateEnum::ANGRY: frames = angryNewData.frames; frameCount = angryNewData.frameCount; return true;
-        case MouthStateEnum::LOWER: frames = lowerData.frames; frameCount = lowerData.frameCount; return true;
-        case MouthStateEnum::SHOCK: frames = shockData.frames; frameCount = shockData.frameCount; return true;
-        case MouthStateEnum::SMALL: frames = smallData.frames; frameCount = smallData.frameCount; return true;
-        case MouthStateEnum::WORRY: frames = worryData.frames; frameCount = worryData.frameCount; return true;
-        default: return false;
     }
 }

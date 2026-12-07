@@ -2818,3 +2818,6 @@ static const uint8_t PROGMEM mouthShock60[700] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const mouthShockFrames[] = {mouthShock1, mouthShock2, mouthShock3, mouthShock4, mouthShock5, mouthShock6, mouthShock7, mouthShock8, mouthShock9, mouthShock10, mouthShock11, mouthShock12, mouthShock13, mouthShock14, mouthShock15, mouthShock16, mouthShock17, mouthShock18, mouthShock19, mouthShock20, mouthShock21, mouthShock22, mouthShock23, mouthShock24, mouthShock25, mouthShock26, mouthShock27, mouthShock28, mouthShock29, mouthShock30, mouthShock31, mouthShock32, mouthShock33, mouthShock34, mouthShock35, mouthShock36, mouthShock37, mouthShock38, mouthShock39, mouthShock40, mouthShock41, mouthShock42, mouthShock43, mouthShock44, mouthShock45, mouthShock46, mouthShock47, mouthShock48, mouthShock49, mouthShock50, mouthShock51, mouthShock52, mouthShock53, mouthShock54, mouthShock55, mouthShock56, mouthShock57, mouthShock58, mouthShock59, mouthShock60};
+static const Clip mouthShockClip = {mouthShockFrames, 60, 40};

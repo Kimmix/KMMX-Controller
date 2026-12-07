@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeDoubted48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeDoubtedFrames[] = {eyeDoubted1, eyeDoubted2, eyeDoubted3, eyeDoubted4, eyeDoubted5, eyeDoubted6, eyeDoubted7, eyeDoubted8, eyeDoubted9, eyeDoubted10, eyeDoubted11, eyeDoubted12, eyeDoubted13, eyeDoubted14, eyeDoubted15, eyeDoubted16, eyeDoubted17, eyeDoubted18, eyeDoubted19, eyeDoubted20, eyeDoubted21, eyeDoubted22, eyeDoubted23, eyeDoubted24, eyeDoubted25, eyeDoubted26, eyeDoubted27, eyeDoubted28, eyeDoubted29, eyeDoubted30, eyeDoubted31, eyeDoubted32, eyeDoubted33, eyeDoubted34, eyeDoubted35, eyeDoubted36, eyeDoubted37, eyeDoubted38, eyeDoubted39, eyeDoubted40, eyeDoubted41, eyeDoubted42, eyeDoubted43, eyeDoubted44, eyeDoubted45, eyeDoubted46, eyeDoubted47, eyeDoubted48};
+static const Clip eyeDoubtedClip = {eyeDoubtedFrames, 48, 38};

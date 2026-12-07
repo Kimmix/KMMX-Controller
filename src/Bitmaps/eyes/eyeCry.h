@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeCry48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeCryFrames[] = {eyeCry1, eyeCry2, eyeCry3, eyeCry4, eyeCry5, eyeCry6, eyeCry7, eyeCry8, eyeCry9, eyeCry10, eyeCry11, eyeCry12, eyeCry13, eyeCry14, eyeCry15, eyeCry16, eyeCry17, eyeCry18, eyeCry19, eyeCry20, eyeCry21, eyeCry22, eyeCry23, eyeCry24, eyeCry25, eyeCry26, eyeCry27, eyeCry28, eyeCry29, eyeCry30, eyeCry31, eyeCry32, eyeCry33, eyeCry34, eyeCry35, eyeCry36, eyeCry37, eyeCry38, eyeCry39, eyeCry40, eyeCry41, eyeCry42, eyeCry43, eyeCry44, eyeCry45, eyeCry46, eyeCry47, eyeCry48};
+static const Clip eyeCryClip = {eyeCryFrames, 48, 36};

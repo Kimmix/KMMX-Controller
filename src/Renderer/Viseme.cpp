@@ -43,10 +43,15 @@ void Viseme::writeSettings(const uint8_t* bytes, size_t size) {
     core.accept(bytes, size);
     xSemaphoreGive(mutex);
 }
-const uint8_t* Viseme::renderViseme(bool talking) {
+const Clip& Viseme::clip(uint8_t shape) {
+    static const Clip* const clips[] = {&mouthAHClip, &mouthEEClip, &mouthOHClip, &mouthOOClip, &mouthTHClip};
+    return *clips[shape < 5 ? shape : uint8_t(AH)];
+}
+
+Viseme::Pose Viseme::renderViseme(bool talking) {
     const bool validAudio = mic.read(i2sBuffer, i2sHopSamples);
     const bool ready = audioWindow.append(i2sBuffer, validAudio ? i2sHopSamples : 0);
-    if (validAudio && !ready) return mouthDefault1;
+    if (validAudio && !ready) return Pose{};
     float rms = 0, scores[5] = {};
     if (validAudio) {
         float sum = 0;
@@ -80,5 +85,5 @@ const uint8_t* Viseme::renderViseme(bool talking) {
     core.frame(rms, validAudio, talking, scores, millis());
     const auto status = core.status;
     xSemaphoreGive(mutex);
-    return status.opening ? visemeFrames[status.shape][status.opening - 1] : mouthDefault1;
+    return Pose{status.shape, status.opening};
 }
