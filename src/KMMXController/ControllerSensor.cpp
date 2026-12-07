@@ -156,20 +156,28 @@ bool KMMXController::initializeAccelerometer() {
 bool KMMXController::initializeProximitySensor() {
     Serial.println("=== Proximity Sensor ===");
 
-    // Try VL6180X first (more accurate)
-    std::unique_ptr<VL6180XSensor> vl6180x(new VL6180XSensor());
-    if (vl6180x->setup()) {
-        proximitySensor = std::move(vl6180x);
-        Serial.println("✓ VL6180X OK");
-        return true;
-    }
+    // On a cold power-up the sensor can still be booting when we first probe it,
+    // and a single miss would leave booping off until the next reset. Retry briefly.
+    constexpr int attempts = 5;
+    constexpr unsigned long retryDelayMs = 100;
+    for (int attempt = 1; attempt <= attempts; ++attempt) {
+        // Try VL6180X first (more accurate)
+        std::unique_ptr<VL6180XSensor> vl6180x(new VL6180XSensor());
+        if (vl6180x->setup()) {
+            proximitySensor = std::move(vl6180x);
+            Serial.printf("✓ VL6180X OK (attempt %d)\n", attempt);
+            return true;
+        }
 
-    // Fallback to APDS9930
-    std::unique_ptr<APDS9930Sensor> apds(new APDS9930Sensor());
-    if (apds->setup()) {
-        proximitySensor = std::move(apds);
-        Serial.println("✓ APDS9930 OK");
-        return true;
+        // Fallback to APDS9930
+        std::unique_ptr<APDS9930Sensor> apds(new APDS9930Sensor());
+        if (apds->setup()) {
+            proximitySensor = std::move(apds);
+            Serial.printf("✓ APDS9930 OK (attempt %d)\n", attempt);
+            return true;
+        }
+
+        if (attempt < attempts) delay(retryDelayMs);
     }
 
     Serial.println("✗ DISABLED - boop detection off");

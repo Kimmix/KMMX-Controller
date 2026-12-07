@@ -33,6 +33,13 @@ class VL6180XSensor : public BaseProximitySensor {
     // set in setup() plus readout), so the sensor never blocks the sensor task.
     static constexpr uint16_t RANGE_PERIOD_MS = 50;
 
+    static constexpr uint8_t MODEL_ID = 0xB4;               // IDENTIFICATION__MODEL_ID value
+    static constexpr unsigned long READY_TIMEOUT_MS = 200;   // Wait for device ready / VHV recalibration
+    static constexpr uint16_t WARMUP_TIMEOUT_MS = 300;       // First range after power-up includes calibration
+
+    /** Wait until the sensor is idle and not recalibrating. */
+    bool waitUntilReady();
+
     /**
      * Normalize distance reading to 0-1023 range.
      *
