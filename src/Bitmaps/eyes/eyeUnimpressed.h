@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeUnimpressed48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeUnimpressedFrames[] = {eyeUnimpressed1, eyeUnimpressed2, eyeUnimpressed3, eyeUnimpressed4, eyeUnimpressed5, eyeUnimpressed6, eyeUnimpressed7, eyeUnimpressed8, eyeUnimpressed9, eyeUnimpressed10, eyeUnimpressed11, eyeUnimpressed12, eyeUnimpressed13, eyeUnimpressed14, eyeUnimpressed15, eyeUnimpressed16, eyeUnimpressed17, eyeUnimpressed18, eyeUnimpressed19, eyeUnimpressed20, eyeUnimpressed21, eyeUnimpressed22, eyeUnimpressed23, eyeUnimpressed24, eyeUnimpressed25, eyeUnimpressed26, eyeUnimpressed27, eyeUnimpressed28, eyeUnimpressed29, eyeUnimpressed30, eyeUnimpressed31, eyeUnimpressed32, eyeUnimpressed33, eyeUnimpressed34, eyeUnimpressed35, eyeUnimpressed36, eyeUnimpressed37, eyeUnimpressed38, eyeUnimpressed39, eyeUnimpressed40, eyeUnimpressed41, eyeUnimpressed42, eyeUnimpressed43, eyeUnimpressed44, eyeUnimpressed45, eyeUnimpressed46, eyeUnimpressed47, eyeUnimpressed48};
+static const Clip eyeUnimpressedClip = {eyeUnimpressedFrames, 48, 34};

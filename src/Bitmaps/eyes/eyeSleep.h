@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeSleep48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xce, 0x7b, 0x31, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeSleepFrames[] = {eyeSleep1, eyeSleep2, eyeSleep3, eyeSleep4, eyeSleep5, eyeSleep6, eyeSleep7, eyeSleep8, eyeSleep9, eyeSleep10, eyeSleep11, eyeSleep12, eyeSleep13, eyeSleep14, eyeSleep15, eyeSleep16, eyeSleep17, eyeSleep18, eyeSleep19, eyeSleep20, eyeSleep21, eyeSleep22, eyeSleep23, eyeSleep24, eyeSleep25, eyeSleep26, eyeSleep27, eyeSleep28, eyeSleep29, eyeSleep30, eyeSleep31, eyeSleep32, eyeSleep33, eyeSleep34, eyeSleep35, eyeSleep36, eyeSleep37, eyeSleep38, eyeSleep39, eyeSleep40, eyeSleep41, eyeSleep42, eyeSleep43, eyeSleep44, eyeSleep45, eyeSleep46, eyeSleep47, eyeSleep48};
+static const Clip eyeSleepClip = {eyeSleepFrames, 48, 0};

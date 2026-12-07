@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeGiggle48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeGiggleFrames[] = {eyeGiggle1, eyeGiggle2, eyeGiggle3, eyeGiggle4, eyeGiggle5, eyeGiggle6, eyeGiggle7, eyeGiggle8, eyeGiggle9, eyeGiggle10, eyeGiggle11, eyeGiggle12, eyeGiggle13, eyeGiggle14, eyeGiggle15, eyeGiggle16, eyeGiggle17, eyeGiggle18, eyeGiggle19, eyeGiggle20, eyeGiggle21, eyeGiggle22, eyeGiggle23, eyeGiggle24, eyeGiggle25, eyeGiggle26, eyeGiggle27, eyeGiggle28, eyeGiggle29, eyeGiggle30, eyeGiggle31, eyeGiggle32, eyeGiggle33, eyeGiggle34, eyeGiggle35, eyeGiggle36, eyeGiggle37, eyeGiggle38, eyeGiggle39, eyeGiggle40, eyeGiggle41, eyeGiggle42, eyeGiggle43, eyeGiggle44, eyeGiggle45, eyeGiggle46, eyeGiggle47, eyeGiggle48};
+static const Clip eyeGiggleClip = {eyeGiggleFrames, 48, 36};

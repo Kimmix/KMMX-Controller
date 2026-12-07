@@ -2818,3 +2818,6 @@ static const uint8_t PROGMEM mouthSmall60[700] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const mouthSmallFrames[] = {mouthSmall1, mouthSmall2, mouthSmall3, mouthSmall4, mouthSmall5, mouthSmall6, mouthSmall7, mouthSmall8, mouthSmall9, mouthSmall10, mouthSmall11, mouthSmall12, mouthSmall13, mouthSmall14, mouthSmall15, mouthSmall16, mouthSmall17, mouthSmall18, mouthSmall19, mouthSmall20, mouthSmall21, mouthSmall22, mouthSmall23, mouthSmall24, mouthSmall25, mouthSmall26, mouthSmall27, mouthSmall28, mouthSmall29, mouthSmall30, mouthSmall31, mouthSmall32, mouthSmall33, mouthSmall34, mouthSmall35, mouthSmall36, mouthSmall37, mouthSmall38, mouthSmall39, mouthSmall40, mouthSmall41, mouthSmall42, mouthSmall43, mouthSmall44, mouthSmall45, mouthSmall46, mouthSmall47, mouthSmall48, mouthSmall49, mouthSmall50, mouthSmall51, mouthSmall52, mouthSmall53, mouthSmall54, mouthSmall55, mouthSmall56, mouthSmall57, mouthSmall58, mouthSmall59, mouthSmall60};
+static const Clip mouthSmallClip = {mouthSmallFrames, 60, 40};

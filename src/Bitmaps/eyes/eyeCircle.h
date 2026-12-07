@@ -1870,3 +1870,6 @@ static const uint8_t PROGMEM eyeCircle48[576] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xef, 0x94, 0x42, 0x10, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
+
+static const uint8_t* const eyeCircleFrames[] = {eyeCircle1, eyeCircle2, eyeCircle3, eyeCircle4, eyeCircle5, eyeCircle6, eyeCircle7, eyeCircle8, eyeCircle9, eyeCircle10, eyeCircle11, eyeCircle12, eyeCircle13, eyeCircle14, eyeCircle15, eyeCircle16, eyeCircle17, eyeCircle18, eyeCircle19, eyeCircle20, eyeCircle21, eyeCircle22, eyeCircle23, eyeCircle24, eyeCircle25, eyeCircle26, eyeCircle27, eyeCircle28, eyeCircle29, eyeCircle30, eyeCircle31, eyeCircle32, eyeCircle33, eyeCircle34, eyeCircle35, eyeCircle36, eyeCircle37, eyeCircle38, eyeCircle39, eyeCircle40, eyeCircle41, eyeCircle42, eyeCircle43, eyeCircle44, eyeCircle45, eyeCircle46, eyeCircle47, eyeCircle48};
+static const Clip eyeCircleClip = {eyeCircleFrames, 48, 38};
