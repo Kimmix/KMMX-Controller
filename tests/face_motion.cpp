@@ -175,6 +175,31 @@ int main() {
         assert(lo >= 1 - wobbleJitter - 1e-4f && hi <= 1 + wobbleJitter + 1e-4f && hi - lo > wobbleJitter);
     }
 
+    // Face drift: within its range, smooth from frame to frame, really wandering, and the same at the same time.
+    {
+        float loX = 1, hiX = -1, loY = 1, hiY = -1;
+        Drift previous = faceDrift(0);
+        for (unsigned long t = 8; t < 60000; t += 8) {
+            const Drift d = faceDrift(t);
+            assert(std::fabs(d.x) <= driftPxX + 1e-6f && std::fabs(d.y) <= driftPxY + 1e-6f);
+            assert(std::fabs(d.x - previous.x) < 0.01f && std::fabs(d.y - previous.y) < 0.01f);
+            loX = std::fmin(loX, d.x); hiX = std::fmax(hiX, d.x);
+            loY = std::fmin(loY, d.y); hiY = std::fmax(hiY, d.y);
+            previous = d;
+        }
+        assert(hiX - loX > driftPxX && hiY - loY > driftPxY);
+        assert(faceDrift(12345).x == faceDrift(12345).x);
+
+        // The eyes carry it on top of their gaze.
+        FaceMotion motion(14, 18);
+        run(motion, SensorData{}, false, 0, 5000);
+        static const VectorClip clip = {};
+        FacePose pose(clip, 0);
+        motion.apply(pose);
+        const Drift d = faceDrift(4992);
+        assert(std::fabs(pose.dx - (motion.gazeX() + d.x)) < 1e-6f && std::fabs(pose.dy - d.y) < 1e-6f);
+    }
+
     // On a pose: bitmaps untouched; clip poses move and scale about the pivot.
     {
         FaceMotion motion(14, 18);
@@ -186,13 +211,13 @@ int main() {
         static const VectorClip clip = {};
         FacePose pose(clip, 3);
         motion.apply(pose);
-        assert(pose.pivotX == 14 && pose.pivotY == 18 && pose.dx == motion.gazeX() && pose.moved());
+        assert(pose.pivotX == 14 && pose.pivotY == 18 && pose.moved());
         assert(pose.mirroredDx == 0);
         motion.setApproach(1);
         run(motion, level(9.81f * 0.5f), false, 2000, 500);
         FacePose near(clip, 3);
         motion.apply(near);
-        assert(std::fabs(near.mirroredDx - approachPx) < 0.01f && std::fabs(near.dx - motion.gazeX()) < 1e-6);
+        assert(std::fabs(near.mirroredDx - approachPx) < 0.01f);
         assert(std::fabs(pose.scaleY - 1) <= breathDepth + 0.001f);
     }
     std::printf("  tilt gaze, glances, squash, breathing, boop approach and wobble behave\n");

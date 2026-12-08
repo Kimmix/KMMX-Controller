@@ -21,6 +21,13 @@ constexpr uint16_t glanceMoveMs = 70;
 constexpr float glancePx = 1.0f;
 constexpr float glanceLift = 0.03f;
 
+// Face drift: the eyes and mouth float together in a slow, smooth wander, all the time. Two slow waves per axis
+// with unrelated periods, so it never visibly repeats. The mouth drifts only up and down: its two mirrored halves
+// meet at the panel seam, and a sideways shift would open a gap between them.
+constexpr float driftPxX = 0.5f, driftPxY = 0.35f;     // furthest it wanders from centre
+constexpr uint16_t driftXSlowMs = 7300, driftXFastMs = 3100;
+constexpr uint16_t driftYSlowMs = 6100, driftYFastMs = 2600;
+
 // Breathing: a slow stretch up and down.
 constexpr uint16_t breathMs = 4200;
 constexpr float breathDepth = 0.012f;
@@ -55,6 +62,11 @@ constexpr float wobbleJitter = 0.15f;      // +-15% on strength and jiggle speed
 constexpr float mouthWobble = 0.75f;
 constexpr uint16_t mouthWobbleDelayMs = 60;
 }  // namespace FaceMotionConfig
+
+// Where the face has drifted to at this time, in pixels (+x = toward the canvas's right, +y = down). The same time
+// gives the same drift, so the eyes and mouth stay in step without sharing anything.
+struct Drift { float x, y; };
+Drift faceDrift(unsigned long now);
 
 // How a wobble moves: its size (strength), how fast it jiggles (hz) and how quickly it dies down (damping).
 struct WobbleStyle {
@@ -94,7 +106,8 @@ private:
 /**
  * Whole-shape movement layered on the eye clips, so the face looks alive between expressions: gaze that
  * follows head tilt and makes small glances while idle, a slow breathing stretch, squash and stretch on
- * bumps, and for a boop: the eyes drifting together as a hand closes in, then a jelly wobble. Horizontal gaze
+ * bumps, a slow drift shared with the mouth (faceDrift), and for a boop: the eyes drifting together as a hand
+ * closes in, then a jelly wobble. Horizontal gaze
  * moves the shape; vertical gaze, breathing, squash and wobble scale it about the pivot (the bottom of the eye),
  * so the eye stays planted on its lower edge.
  */

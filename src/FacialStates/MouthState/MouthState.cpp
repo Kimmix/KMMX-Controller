@@ -71,6 +71,7 @@ void MouthState::startMic() {
 }
 
 void MouthState::draw(FacePose pose) {
+    if (pose.shape) pose.dy += faceDrift(millis()).y;  // floats up and down with the eyes
     if (pose.shape && jelly.amount() != 0) {
         // Stretch about the seam, where this half meets its mirror, so the two halves never pull apart
         pose.pivotX = mouthWidth;

@@ -73,6 +73,12 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
 
 void FaceMotion::wobble(const WobbleStyle& style) { wobbling.kick(style, last); }
 
+Drift faceDrift(unsigned long now) {
+    auto wave = [now](uint16_t periodMs) { return sinf(twoPi * float(now % periodMs) / periodMs); };
+    return {driftPxX * (0.6f * wave(driftXSlowMs) + 0.4f * wave(driftXFastMs)),
+            driftPxY * (0.6f * wave(driftYSlowMs) + 0.4f * wave(driftYFastMs))};
+}
+
 WobbleStyle wobbleForBoop(unsigned long approachMs, uint32_t random) {
     // energy: 1 for the quickest boops, 0 for the slowest, curved so everyday boops spread across the range
     const float ms = clampf(float(approachMs), wobbleFastMs, wobbleSlowMs);
@@ -126,7 +132,9 @@ void FaceMotion::apply(FacePose& pose) const {
     if (!pose.shape) return;
     pose.pivotX = pivotX;
     pose.pivotY = pivotY;
-    pose.dx += gazeX();
+    const Drift drift = faceDrift(last);
+    pose.dx += gazeX() + drift.x;
+    pose.dy += drift.y;
     pose.mirroredDx += approach();
     pose.scaleY *= (1 + lift() + breath) * (1 - squashAmount);
     pose.scaleX *= 1 + squashAmount * 0.5f;
