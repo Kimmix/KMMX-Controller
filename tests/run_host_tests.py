@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as temporary:
     run('boop', ['tests/boop.cpp', 'src/Renderer/Boop.cpp'], ['-Itests/host', '-Isrc'])
     run('vector_raster', ['tests/vector_raster.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Isrc'])
     run('vector_clip', ['tests/vector_clip.cpp', 'src/Renderer/ClipPlayer.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Itests/host', '-Isrc'])
+    run('face_motion', ['tests/face_motion.cpp', 'src/Renderer/FaceMotion.cpp'], ['-Isrc'])
     display = (root / 'src/Devices/LEDMatrixDisplay/Hub75DMA.cpp').read_text()
     constructor = display[display.index('    ready = matrix->begin()'):display.index('int Hub75DMA::getRefreshRate()')]
     queue = (root / 'src/KMMXController/ControllerControl.cpp').read_text()

@@ -25,7 +25,7 @@ enum class MouthStateEnum { IDLE,
 /**
  * Mouth expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
  * table in MouthState.cpp (clip, motion). Idle breathing, boop, angry-boop and lip sync drive the
- * player's pose directly. Changing state first plays the current pose back to neutral.
+ * player's pose directly. Changing state crossfades from the current shape into the new one.
  */
 class MouthState {
    public:
@@ -51,12 +51,6 @@ class MouthState {
     std::atomic<MouthStateEnum> currentState{MouthStateEnum::IDLE};
     unsigned long stateStartTime = 0;       // When current state started (for auto-reset)
     unsigned long customResetDuration = 0;  // Custom duration override (0 = infinite)
-
-    // State change waiting for the player to return to neutral
-    bool isReturning = false;
-    MouthStateEnum pendingState = MouthStateEnum::IDLE;
-    bool pendingPersistent = false;
-    unsigned long pendingDuration = 0;
 
     // Lip sync result from the viseme task: shape << 8 | opening
     std::atomic<uint16_t> visemePose{0};

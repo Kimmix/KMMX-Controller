@@ -4,10 +4,11 @@
 #include "config.h"
 
 void ClipPlayer::play(const Clip& next, const Motion& nextMotion) {
+    fadeFromShowing(crossfadeMs);
     clip = &next;
     motion = nextMotion;
     currentPose = 0;
-    startMove(Phase::Enter, clip->last(), motion.enterMs, Curve::Smooth);
+    startMove(Phase::Enter, clip->last(), motion.enterMs, motion.enter);
 }
 
 void ClipPlayer::loop() {
@@ -59,8 +60,8 @@ float ClipPlayer::proximityFraction(uint16_t proximity) {
     return progress * progress * (3.0f - 2.0f * progress);
 }
 
-void ClipPlayer::hold(const Clip& next, float pose) {
-    setClip(next);
+void ClipPlayer::hold(const Clip& next, float pose, uint16_t fadeMs) {
+    setClip(next, fadeMs);
     currentPose = std::min(std::max(pose, 0.0f), (float)clip->last());
     phase = Phase::Hold;
 }
@@ -95,10 +96,38 @@ void ClipPlayer::startMove(Phase next, float target, unsigned long ms, Curve cur
     moveStart = millis() + delayMs;
 }
 
-void ClipPlayer::setClip(const Clip& next) {
+void ClipPlayer::setClip(const Clip& next, uint16_t ms) {
     if (clip == &next) return;
+    fadeFromShowing(ms);
     clip = &next;
     currentPose = 0;  // every clip starts at the neutral pose
+}
+
+void ClipPlayer::fadeFromShowing(uint16_t ms) {
+    const float showing = fadeWeight();
+    if (showing <= 0 && currentPose == 0) return;  // neutral: pose 0 of every clip is the same shape
+    // What is on screen now, including a fade still in progress, becomes the shape that fades out.
+    VectorRasterizer::sample(clip ? *clip : *rest, currentPose, fromPoints, showing);
+    fadeStart = millis();
+    fadeMs = ms;
+    ++fadeId;
+}
+
+float ClipPlayer::fadeWeight() const {
+    if (fadeMs == 0) return 0;
+    const float t = float(millis() - fadeStart) / fadeMs;
+    return t >= 1 ? 0 : 1 - ease(t, Curve::Smooth);
+}
+
+FacePose ClipPlayer::frame() const {
+    FacePose shown = clip ? FacePose(*clip, currentPose) : FacePose(*rest, 0);
+    const float weight = fadeWeight();
+    if (weight > 0) {
+        shown.from = fromPoints;
+        shown.fromWeight = weight;
+        shown.fromId = fadeId;
+    }
+    return shown;
 }
 
 void ClipPlayer::nextSwing() {
@@ -131,6 +160,13 @@ float ClipPlayer::ease(float t, Curve curve) {
         case Curve::Breathe:
             // Quintic smootherstep: zero velocity and acceleration at both ends.
             return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+
+        case Curve::Overshoot: {
+            // Back ease-out: peaks about 10% past the target near t = 0.6, then settles onto it.
+            constexpr float c1 = 1.70158f, c3 = c1 + 1;
+            const float u = t - 1;
+            return 1 + c3 * u * u * u + c1 * u * u;
+        }
 
         case Curve::Smooth:
         default: {

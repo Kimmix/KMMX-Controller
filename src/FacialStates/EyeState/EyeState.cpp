@@ -8,7 +8,8 @@ namespace {
 constexpr Motion smooth  = {250, 900, 0, 0, Curve::Smooth};
 constexpr Motion smile   = {700, 900, 300, 12, Curve::Smooth};
 constexpr Motion playful = {250, 900, 300, 12, Curve::Smooth};
-constexpr Motion bounce  = {250, 1000, 0, 300, Curve::Bounce};
+constexpr Motion bounce  = {250, 1000, 0, 300, Curve::Bounce, Curve::Overshoot};
+constexpr Motion pop     = {300, 900, 0, 0, Curve::Smooth, Curve::Overshoot};
 constexpr Motion boop    = {250, 1000 * boopLoopDurationPercent / 100, 0, 300, Curve::Bounce};
 constexpr Motion hold    = {250, 0, 0, 0, Curve::Smooth};
 
@@ -23,7 +24,7 @@ struct Expression {
 const Expression expressions[] = {
     {EyeStateEnum::BOOP,        &eyeArrowClip,       &boop,    2500},
     {EyeStateEnum::ARROW,       &eyeArrowClip,       &bounce,  0},
-    {EyeStateEnum::OEYE,        &eyeCircleClip,      &smooth,  0},
+    {EyeStateEnum::OEYE,        &eyeCircleClip,      &pop,     0},
     {EyeStateEnum::SMILE,       &eyeSmileClip,       &smile,   0},
     {EyeStateEnum::ANGRY,       &eyeAngryClip,       &hold,    0},
     {EyeStateEnum::SAD,         &eyeSadClip,         &smooth,  3000},
@@ -71,16 +72,28 @@ bool inBoopRange(uint16_t proximity) {
     return proximity > boopMinThreshold && proximity < boopMaxThreshold;
 }
 
+// Bitmap faces can't blend with a clip: the eye plays back to neutral before switching to one.
+bool isBitmapState(EyeStateEnum state) {
+    return state == EyeStateEnum::HEART || state == EyeStateEnum::GOOGLY;
+}
+
 }  // namespace
 
 EyeState::EyeState(Hub75DMA* display) : display(display), startSleepTime(millis()) {
     nextIdleAction = millis() + 1000;  // First idle glance after 1s
     nextBlink = millis() + 3000;       // First blink after 3s
+    motion.seed(esp_random());
+}
+
+void EyeState::draw(FacePose pose) {
+    motion.apply(pose);
+    display->drawEye(pose);
 }
 
 void EyeState::update() {
+    motion.update(sensorData, currentState == EyeStateEnum::IDLE && !isReturning, millis());
     if (isReturning) {
-        display->drawEye(player.update());
+        draw(player.update());
         if (player.atNeutral()) {
             isReturning = false;
             applyState(pendingState, pendingPersistent, pendingDuration);
@@ -110,7 +123,7 @@ void EyeState::update() {
             renderGooglyEye();
             return;
         case EyeStateEnum::HEART:
-            display->drawEye(eyeHeart);
+            draw(eyeHeart);
             return;
         case EyeStateEnum::SLEEP:
             sleepFace();
@@ -119,41 +132,28 @@ void EyeState::update() {
             if (boopCompleted) {
                 player.hold(eyeArrowClip, eyeArrowClip.last());
             } else if (inBoopRange(sensorData.proximity)) {
-                display->drawEye(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * eyeArrowClip.last()));
+                draw(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * eyeArrowClip.last()));
                 return;
             }
             break;
         default:
             break;
     }
-    display->drawEye(player.update());
+    draw(player.update());
 }
 
 void EyeState::setState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs) {
-    if (isReturning) {
-        if (newState == currentState) {
-            // Cancelled: carry on with the current expression from wherever the exit got to
-            isReturning = false;
-            if (findExpression(currentState)) player.resume();
-        } else {
-            pendingState = newState;
-            pendingPersistent = isPersistent;
-            pendingDuration = durationMs;
-        }
-        return;
-    }
-
-    // Play back to neutral first, so the next state starts from the same face
-    if (newState != currentState && !player.atNeutral()) {
-        player.exit();
+    // A bitmap face (heart, googly) can't blend with a clip: play back to neutral first, then switch
+    if (isBitmapState(newState) && !player.atNeutral()) {
+        if (!isReturning) player.exit();
         isReturning = true;
         pendingState = newState;
         pendingPersistent = isPersistent;
         pendingDuration = durationMs;
         return;
     }
-
-    applyState(newState, isPersistent, durationMs);
+    isReturning = false;
+    applyState(newState, isPersistent, durationMs);  // a clip crossfades from whatever is showing
 }
 
 void EyeState::applyState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs) {
@@ -170,6 +170,8 @@ void EyeState::applyState(EyeStateEnum newState, bool isPersistent, unsigned lon
         blinkCount = 0;
         shouldDoubleBlink = false;
         startBlink();
+    } else if (newState == EyeStateEnum::IDLE) {
+        player.exit();  // back to neutral along the expression; glances and blinks start from there
     }
 
     currentState = newState;
@@ -214,7 +216,7 @@ void EyeState::releaseBoop(unsigned long durationMs) {
 // ---------------- Idle ----------------
 
 void EyeState::idleFace() {
-    display->drawEye(player.update());
+    draw(player.update());
     updateIdleLook();
     checkAndTriggerBlink();
 }
@@ -288,7 +290,7 @@ void EyeState::startBlink() {
 }
 
 void EyeState::blink() {
-    display->drawEye(player.update());
+    draw(player.update());
     const unsigned long now = millis();
 
     // Between double-blink halves: hold the open eye without blocking the render task
@@ -334,7 +336,7 @@ void EyeState::sleepFace() {
         player.glide(eyeSleepClip, closed * eyeSleepClip.last(), stepMs);
         nextSleepStep = now + stepMs;
     }
-    display->drawEye(player.update());
+    draw(player.update());
 }
 
 void EyeState::resetSleepFace() {
@@ -343,7 +345,7 @@ void EyeState::resetSleepFace() {
 }
 
 void EyeState::renderGooglyEye() {
-    display->drawEye(eyeGoogly);
+    draw(eyeGoogly);
     googlyEye.renderEye(sensorData.accelZ, sensorData.accelX);
     display->drawEyePupil(eyePupil, googlyEye.x, googlyEye.y);
 }

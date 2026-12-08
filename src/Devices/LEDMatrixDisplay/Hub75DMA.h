@@ -29,13 +29,17 @@ class Hub75DMA {
     struct VectorTarget {
         uint8_t* buffers[2];
         uint8_t back = 0;
-        const VectorClip* shape = nullptr;  // pose held by the published buffer
-        float pose = -1;
+        bool valid = false;
+        FacePose drawn;  // pose held by the published buffer
     };
     VectorRasterizer rasterizer;
     uint8_t eyeBuffers[2][eyeWidth * eyeHeight];
+    uint8_t rightEyeBuffers[2][eyeWidth * eyeHeight];
     uint8_t mouthBuffers[2][mouthWidth * mouthHeight];
     VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
+    // The right eye is the left one mirrored; it is rasterized on its own only when the eyes look sideways,
+    // since both must move the same way on screen while the mirror would move them apart.
+    VectorTarget rightEyeTarget = {{rightEyeBuffers[0], rightEyeBuffers[1]}};
     VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
 
     // Rasterizes a vector pose (or reuses the published buffer if the pose hasn't changed); null on failure.
@@ -349,8 +353,11 @@ class Hub75DMA {
      * @param imageHeight Height of the bitmap
      * @param offsetX X offset
      * @param offsetY Y offset
+     * @param sides leftSide, rightSide (mirrored) or both
      */
-    void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY);
+    static constexpr uint8_t leftSide = 1, rightSide = 2;
+    void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY,
+                    uint8_t sides = leftSide | rightSide);
 
 
     /**

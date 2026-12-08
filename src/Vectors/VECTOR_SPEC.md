@@ -36,6 +36,11 @@ the points linearly between neighbouring keys and rasterizes the result.
   `loopStart` when there is a `loop` pose (else at the last frame), the `loop` pose at the last frame.
 - Pose `p` between keys `a` and `b`: `t = (p - a.frame) / (b.frame - a.frame)`, every value `a + (b - a) * t`,
   kept as a float (not rounded back to 1/64 px) and handed to the rasterizer as is.
+- A pose a little before the first key or after the last extrapolates that end segment (`t` down to -0.25 or up to
+  1.25, `VectorRasterizer::maxOvershoot`), so an entrance can overshoot the expression and settle back. Further out
+  it holds at that limit.
+- Because every clip of a kind shares one topology, the firmware also blends points across clips (crossfading one
+  expression into the next) and moves or scales the whole shape (gaze, squash) before rasterizing.
 - Without a `loop` artboard a clip has keys only at `0` and `frameCount - 1` (plus any `mid` keys), and `loopStart`
   is timing metadata: the loop region is the last stretch of the plain morph.
 

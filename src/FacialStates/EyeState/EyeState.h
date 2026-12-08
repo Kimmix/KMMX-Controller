@@ -7,6 +7,7 @@
 #include "Utils/Utils.h"
 #include "Renderer/GooglyEye.h"
 #include "Renderer/ClipPlayer.h"
+#include "Renderer/FaceMotion.h"
 #include "Types/SensorData.h"
 
 enum class EyeStateEnum { IDLE,
@@ -29,8 +30,9 @@ enum class EyeStateEnum { IDLE,
 
 /**
  * Eye expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
- * table in EyeState.cpp (clip, motion, auto-reset). Changing state first plays the current pose back
- * to neutral, then starts the new state, so transitions never pop.
+ * table in EyeState.cpp (clip, motion, auto-reset). Changing state crossfades from the current shape into the
+ * new one; only the bitmap faces (heart, googly) wait for the eye to play back to neutral first. FaceMotion adds
+ * gaze, glances, breathing and squash on top of every clip pose.
  */
 class EyeState {
    public:
@@ -47,12 +49,13 @@ class EyeState {
    private:
     Hub75DMA* display;
     ClipPlayer player{eyeNeutralClip};
+    FaceMotion motion{14, eyeHeight};  // pivot: the middle of the eye's bottom edge
     SensorData sensorData;
     GooglyEye googlyEye;
     EyeStateEnum prevState = EyeStateEnum::IDLE, currentState = EyeStateEnum::IDLE;
     bool boopCompleted = false;
 
-    // State change waiting for the player to return to neutral
+    // Switch to a bitmap face waiting for the player to return to neutral
     bool isReturning = false;
     EyeStateEnum pendingState = EyeStateEnum::IDLE;
     bool pendingPersistent = false;
@@ -78,6 +81,7 @@ class EyeState {
     unsigned long nextSleepStep = 0;
 
     void applyState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs);
+    void draw(FacePose pose);
     void idleFace();
     void updateIdleLook();
     void checkAndTriggerBlink();

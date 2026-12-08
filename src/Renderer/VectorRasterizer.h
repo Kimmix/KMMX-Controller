@@ -1,12 +1,14 @@
 #pragma once
 #include <stdint.h>
-#include "VectorClip.h"
+#include "Clip.h"
 
 /**
  * Draws a vector clip pose into an 8-bit coverage buffer, the same layout as a bitmap frame
  * (row-major, background 0, solid 255), so the display's bitmap path can draw it unchanged.
  *
- * The points are interpolated linearly between the two keys around the pose, curves are flattened into
+ * The points are interpolated linearly between the two keys around the pose (a pose a little past either end
+ * extrapolates the end segment, for overshoot), blended with a fading previous shape and moved or scaled as
+ * the FacePose says. Then curves are flattened into
  * short lines, and every line adds its exact signed area to the pixels it crosses. Coverage is the
  * clamped absolute running sum along each row: exact-area anti-aliasing, with overlapping shapes of the
  * same winding direction merged (non-zero fill).
@@ -16,13 +18,23 @@ public:
     static constexpr int maxWidth = 64;
     static constexpr int maxHeight = 32;
     static constexpr int maxAnchors = 128;  // per clip, all contours together
+    // How far past its first or last key a pose may extrapolate, as a share of that end segment.
+    static constexpr float maxOvershoot = 0.25f;
 
     /**
-     * Fills `out` (width * height bytes) with the clip's shape at `pose`, in frame units, clamped to the clip.
-     * Returns false and leaves `out` untouched for an empty clip, more than maxAnchors anchors, or a canvas
-     * over maxWidth x maxHeight.
+     * Fills `out` (width * height bytes) with the pose's shape. Returns false and leaves `out` untouched for a
+     * pose without a clip, an empty clip, more than maxAnchors anchors, or a canvas over maxWidth x maxHeight.
      */
-    bool render(const VectorClip& clip, float pose, uint8_t* out, int width, int height);
+    bool render(const FacePose& pose, uint8_t* out, int width, int height);
+    bool render(const VectorClip& clip, float pose, uint8_t* out, int width, int height) {
+        return render(FacePose(clip, pose), out, width, height);
+    }
+
+    /**
+     * The clip's points at `pose`, in pixels (anchorCount * 6 values), mixed into `out`: out = sampled * (1 - keep)
+     * + out * keep. keep = 0 overwrites `out` without reading it. False for an empty clip or too many anchors.
+     */
+    static bool sample(const VectorClip& clip, float pose, float* out, float keep = 0);
 
 private:
     static constexpr int stride = maxWidth + 2;    // a line at the right edge writes up to two cells past it

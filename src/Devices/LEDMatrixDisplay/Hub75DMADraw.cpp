@@ -11,15 +11,15 @@ void Hub75DMA::drawNose(const uint8_t* bitmap) {
 }
 
 const uint8_t* Hub75DMA::rasterize(const FacePose& frame, VectorTarget& target, int width, int height) {
-    if (frame.shape == target.shape && frame.pose == target.pose) return target.buffers[target.back ^ 1];
+    if (target.valid && samePose(frame, target.drawn)) return target.buffers[target.back ^ 1];
 #ifndef NDEBUG
     const uint32_t start = micros();
 #endif
     uint8_t* buffer = target.buffers[target.back];
-    if (!rasterizer.render(*frame.shape, frame.pose, buffer, width, height)) return nullptr;
+    if (!rasterizer.render(frame, buffer, width, height)) return nullptr;
     target.back ^= 1;
-    target.shape = frame.shape;
-    target.pose = frame.pose;
+    target.valid = true;
+    target.drawn = frame;
 #ifndef NDEBUG
     const uint32_t spent = micros() - start;
     rasterMicros += spent;
@@ -39,7 +39,16 @@ void Hub75DMA::drawEye(const FacePose& frame) {
         const uint8_t* bitmap = rasterize(frame, eyeTarget, eyeWidth, eyeHeight);
         if (!bitmap) return;
         lastEyeBitmap = bitmap;
-        drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+        if (frame.dx == 0) {
+            drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+            return;
+        }
+        // Looking sideways: the mirrored eye needs the opposite shift in its own coordinates.
+        FacePose right = frame;
+        right.dx = -frame.dx;
+        const uint8_t* rightBitmap = rasterize(right, rightEyeTarget, eyeWidth, eyeHeight);
+        drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY, leftSide);
+        drawBitmap(rightBitmap ? rightBitmap : bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY, rightSide);
         return;
     }
     lastEyeBitmap = frame.bitmap;  // Track last drawn eye bitmap
@@ -58,7 +67,7 @@ void Hub75DMA::drawMouth(const FacePose& frame) {
     drawBitmap(frame.bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
 }
 
-void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY) {
+void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY, uint8_t sides) {
     if (!ready || bitmap == nullptr) return;
     const int mirrorBaseX = -offsetX + panelWidth;
     const int screenWidth = panelWidth * 2;
@@ -82,12 +91,12 @@ void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight
             const int colLeft = offsetX + j + rowShift;
             const int colRight = mirrorBaseX + (panelWidth - 1 - j) + rowShift;
 
-            if (colLeft >= 0 && colLeft < screenWidth) {
+            if ((sides & leftSide) && colLeft >= 0 && colLeft < screenWidth) {
                 getColorMap(pixel, row, colLeft, r, g, b);
                 matrix->drawPixelRGB888(colLeft, adjustedRow, r, g, b);
             }
 
-            if (colRight >= 0 && colRight < screenWidth) {
+            if ((sides & rightSide) && colRight >= 0 && colRight < screenWidth) {
                 getColorMap(pixel, row, colRight, r, g, b);
                 matrix->drawPixelRGB888(colRight, adjustedRow, r, g, b);
             }

@@ -139,15 +139,31 @@ static void geometry() {
 
 // Non-zero fill, exact across each sample row and sampled 64 times per pixel row; curves cut into 64 lines.
 // Shares nothing with VectorRasterizer but the clip format.
-static std::vector<uint8_t> reference(const VectorClip& clip, double pose, int w, int h) {
+// The clip's points at a pose, in pixels: linear between the keys around it, the end segment extended up to
+// maxOvershoot past either end.
+static std::vector<double> referencePoints(const VectorClip& clip, double pose) {
     const VectorKey* a = &clip.keys[0];
     const VectorKey* b = a;
     for (int k = 0; k < clip.keyCount; ++k) {
         if (clip.keys[k].frame <= pose) a = b = &clip.keys[k];
         if (clip.keys[k].frame >= pose) { b = &clip.keys[k]; break; }
     }
-    const double t = b->frame == a->frame ? 0 : (pose - a->frame) / (b->frame - a->frame);
-    auto value = [&](int i) { return (a->points[i] + (b->points[i] - a->points[i]) * t) / 64.0; };
+    if (clip.keyCount > 1 && pose < clip.keys[0].frame) { a = &clip.keys[0]; b = &clip.keys[1]; }
+    if (clip.keyCount > 1 && pose > clip.last()) { a = &clip.keys[clip.keyCount - 2]; b = &clip.keys[clip.keyCount - 1]; }
+    double t = b->frame == a->frame ? 0 : (pose - a->frame) / (b->frame - a->frame);
+    t = std::min<double>(std::max<double>(t, -VectorRasterizer::maxOvershoot), 1 + VectorRasterizer::maxOvershoot);
+    std::vector<double> points(clip.topology->anchorCount * 6);
+    for (size_t i = 0; i < points.size(); ++i) points[i] = (a->points[i] + (b->points[i] - a->points[i]) * t) / 64.0;
+    return points;
+}
+
+static std::vector<uint8_t> reference(const VectorClip& clip, const std::vector<double>& points, int w, int h);
+static std::vector<uint8_t> reference(const VectorClip& clip, double pose, int w, int h) {
+    return reference(clip, referencePoints(clip, pose), w, h);
+}
+
+static std::vector<uint8_t> reference(const VectorClip& clip, const std::vector<double>& points, int w, int h) {
+    auto value = [&](int i) { return points[i]; };
 
     struct Edge { double x0, y0, x1, y1; };
     std::vector<Edge> edges;
@@ -238,7 +254,7 @@ static void curves() {
     std::printf("  curves: circles match the reference\n");
 }
 
-// Every clip at its keys, between them and past both ends, against the reference fill.
+// Every clip at its keys, between them and a little past both ends (extrapolated), against the reference fill.
 static void generatedClips() {
     const int tolerance = 4;  // of 255: the reference samples rows 64 times, curves flatten to 0.02 px
     int worst = 0, flips = 0, poses = 0;
@@ -249,7 +265,7 @@ static void generatedClips() {
         for (float pose : sample) {
             std::vector<uint8_t> got(c.w * c.h);
             assert(raster.render(*c.clip, pose, got.data(), c.w, c.h));
-            const auto want = reference(*c.clip, std::min<double>(std::max<double>(pose, 0), last), c.w, c.h);
+            const auto want = reference(*c.clip, pose, c.w, c.h);
             for (int i = 0; i < c.w * c.h; ++i) {
                 clipWorst = std::max(clipWorst, std::abs(got[i] - want[i]));
                 if ((got[i] > 40) != (want[i] > 40)) ++flips;
@@ -277,9 +293,75 @@ static void neutralStart() {
     }
 }
 
+static void expectNear(const std::vector<uint8_t>& got, const std::vector<uint8_t>& want, const char* what) {
+    for (size_t i = 0; i < got.size(); ++i) {
+        if (std::abs(got[i] - want[i]) > 4) {
+            std::printf("%s: pixel %d is %d, reference %d\n", what, int(i), got[i], want[i]);
+            assert(false);
+        }
+    }
+}
+
+// Past an end the pose extrapolates the end segment, but only up to maxOvershoot of it.
+static void overshoot() {
+    const float last = eyeSmileClip.last();
+    std::vector<uint8_t> far(32 * 18), limit(32 * 18), at(32 * 18);
+    raster.render(eyeSmileClip, last * 3, far.data(), 32, 18);
+    raster.render(eyeSmileClip, last * (1 + VectorRasterizer::maxOvershoot), limit.data(), 32, 18);
+    raster.render(eyeSmileClip, last, at.data(), 32, 18);
+    assert(far == limit && limit != at);
+    raster.render(eyeSmileClip, -last, far.data(), 32, 18);
+    raster.render(eyeSmileClip, -last * VectorRasterizer::maxOvershoot, limit.data(), 32, 18);
+    assert(far == limit);
+    // A one-key clip has nothing to extrapolate.
+    raster.render(eyeNeutralClip, 5, far.data(), 32, 18);
+    raster.render(eyeNeutralClip, 0, at.data(), 32, 18);
+    assert(far == at);
+}
+
+// A fading previous shape and a move and scale about a pivot, against the same done to the reference points.
+static void blendAndMove() {
+    std::vector<float> from(eyeTopology.anchorCount * 6);
+    assert(VectorRasterizer::sample(eyeAngryClip, eyeAngryClip.last(), from.data()));
+    const auto fromRef = referencePoints(eyeAngryClip, eyeAngryClip.last());
+    for (size_t i = 0; i < from.size(); ++i) assert(std::fabs(from[i] - fromRef[i]) < 1e-4);
+
+    for (float weight : {0.0f, 0.3f, 1.0f}) {
+        FacePose pose(eyeSmileClip, 80.5f);
+        pose.from = from.data();
+        pose.fromWeight = weight;
+        pose.dx = 1.3f;
+        pose.dy = -0.6f;
+        pose.scaleX = 0.9f;
+        pose.scaleY = 1.12f;
+        pose.pivotX = 14;
+        pose.pivotY = 18;
+        std::vector<uint8_t> got(32 * 18);
+        assert(raster.render(pose, got.data(), 32, 18));
+
+        auto points = referencePoints(eyeSmileClip, 80.5);
+        for (size_t i = 0; i < points.size(); ++i) {
+            const double v = points[i] + (fromRef[i] - points[i]) * weight;
+            points[i] = i % 2 == 0 ? 14 + (v - 14) * 0.9 + 1.3 : 18 + (v - 18) * 1.12 - 0.6;
+        }
+        expectNear(got, reference(eyeSmileClip, points, 32, 18), "blended, moved pose");
+    }
+
+    // Mixing into a buffer: keep = 1 leaves it, keep = 0 overwrites it.
+    std::vector<float> mixed = from;
+    VectorRasterizer::sample(eyeSmileClip, 127, mixed.data(), 1);
+    assert(mixed == from);
+    VectorRasterizer::sample(eyeSmileClip, 127, mixed.data(), 0);
+    const auto smile = referencePoints(eyeSmileClip, 127);
+    for (size_t i = 0; i < mixed.size(); ++i) assert(std::fabs(mixed[i] - smile[i]) < 1e-4);
+    std::printf("  blend, move and scale match the reference\n");
+}
+
 int main() {
     geometry();
     neutralStart();
     curves();
+    overshoot();
+    blendAndMove();
     generatedClips();
 }

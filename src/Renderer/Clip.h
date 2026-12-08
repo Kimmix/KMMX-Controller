@@ -8,13 +8,35 @@ using Clip = VectorClip;
 /**
  * What the display draws for a face feature: a clip at a pose (rasterized), or a fixed bitmap pose
  * (heart, googly eye). A bitmap pointer converts implicitly.
+ *
+ * A clip pose can also fade out a previous shape (`from`, the points it showed, blended in by `fromWeight`) and
+ * be moved and scaled as a whole (gaze, squash, breathing). All of it is applied to the points before
+ * rasterizing, so the result stays one clean anti-aliased shape.
  */
 struct FacePose {
     const uint8_t* bitmap = nullptr;    // set for a bitmap
     const VectorClip* shape = nullptr;  // set for a clip pose
-    float pose = 0;                     // frame position on the clip's timeline
+    float pose = 0;                     // frame position on the clip's timeline; a little past either end extrapolates
+
+    const float* from = nullptr;  // anchorCount * 6 points in pixels, same topology as `shape`
+    float fromWeight = 0;         // 1 = all `from`, 0 = all the clip pose
+    uint16_t fromId = 0;          // changes whenever `from` is refilled, so the display knows its cache is stale
+
+    // Scale about (pivotX, pivotY), then move by (dx, dy); pixels.
+    float dx = 0, dy = 0;
+    float scaleX = 1, scaleY = 1;
+    float pivotX = 0, pivotY = 0;
 
     FacePose() = default;
     FacePose(const uint8_t* image) : bitmap(image) {}
     FacePose(const VectorClip& clip, float at) : shape(&clip), pose(at) {}
+
+    bool moved() const { return dx != 0 || dy != 0 || scaleX != 1 || scaleY != 1; }
 };
+
+// Whether two poses draw the same pixels without rasterizing them.
+inline bool samePose(const FacePose& a, const FacePose& b) {
+    return a.bitmap == b.bitmap && a.shape == b.shape && a.pose == b.pose && a.from == b.from &&
+           a.fromWeight == b.fromWeight && a.fromId == b.fromId && a.dx == b.dx && a.dy == b.dy &&
+           a.scaleX == b.scaleX && a.scaleY == b.scaleY && a.pivotX == b.pivotX && a.pivotY == b.pivotY;
+}

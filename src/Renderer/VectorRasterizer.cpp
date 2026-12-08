@@ -22,39 +22,63 @@ static inline float recip(float x) {
     return r;
 }
 
-RASTER_HOT bool VectorRasterizer::render(const VectorClip& clip, float pose, uint8_t* out, int w, int h) {
+RASTER_HOT bool VectorRasterizer::sample(const VectorClip& clip, float pose, float* out, float keep) {
     if (clip.topology == nullptr || clip.keys == nullptr || clip.keyCount == 0) return false;
-    if (w <= 0 || h <= 0 || w > maxWidth || h > maxHeight) return false;
-    const VectorTopology& topology = *clip.topology;
-    if (topology.anchorCount > maxAnchors) return false;
-    width = w;
-    height = h;
-    memset(cells, 0, sizeof(int32_t) * stride * height);
+    if (clip.topology->anchorCount > maxAnchors) return false;
 
-    // The two keys around the pose and how far between them it is.
+    // The two keys around the pose and how far between them it is; past an end, the end segment extended.
     const VectorKey* a = &clip.keys[0];
     const VectorKey* b = a;
-    float t = 0;
     for (uint8_t k = 0; k + 1 < clip.keyCount; ++k) {
         a = &clip.keys[k];
         b = &clip.keys[k + 1];
         if (pose <= b->frame) break;
     }
-    if (pose <= a->frame) b = a;
-    else if (pose >= b->frame) a = b;
-    else t = (pose - a->frame) / float(b->frame - a->frame);
+    float t = a == b ? 0 : (pose - a->frame) / float(b->frame - a->frame);
+    const bool first = a == &clip.keys[0], last = b == &clip.keys[clip.keyCount - 1];
+    if (t < 0) t = first ? (t < -maxOvershoot ? -maxOvershoot : t) : 0;
+    if (t > 1) t = last ? (t > 1 + maxOvershoot ? 1 + maxOvershoot : t) : 1;
 
     // Interpolate every value once, in pixels (each anchor is read by two segments).
     const float scale = 1.0f / vectorUnitsPerPixel;
     const int16_t* pa = a->points;
     const int16_t* pb = b->points;
-    const int count = topology.anchorCount * 6;
-    if (a != b && t > 0) {
-        const float ta = (1 - t) * scale, tb = t * scale;
-        for (int i = 0; i < count; ++i) points[i] = pa[i] * ta + pb[i] * tb;
+    const int count = clip.topology->anchorCount * 6;
+    const float ta = (1 - t) * scale, tb = t * scale;
+    if (keep <= 0) {
+        if (t == 0) for (int i = 0; i < count; ++i) out[i] = pa[i] * scale;
+        else for (int i = 0; i < count; ++i) out[i] = pa[i] * ta + pb[i] * tb;
     } else {
-        for (int i = 0; i < count; ++i) points[i] = pa[i] * scale;
+        const float mix = 1 - keep;
+        for (int i = 0; i < count; ++i) out[i] = (pa[i] * ta + pb[i] * tb) * mix + out[i] * keep;
     }
+    return true;
+}
+
+RASTER_HOT bool VectorRasterizer::render(const FacePose& pose, uint8_t* out, int w, int h) {
+    if (pose.shape == nullptr) return false;
+    const VectorClip& clip = *pose.shape;
+    if (w <= 0 || h <= 0 || w > maxWidth || h > maxHeight) return false;
+    if (clip.topology == nullptr || clip.topology->anchorCount > maxAnchors) return false;
+    const VectorTopology& topology = *clip.topology;
+    const int count = topology.anchorCount * 6;
+
+    // The pose's points, blended with the fading shape, then moved and scaled as a whole (affine: curves stay exact).
+    const float keep = pose.from ? pose.fromWeight : 0;
+    if (keep > 0) memcpy(points, pose.from, sizeof(float) * count);
+    if (!sample(clip, pose.pose, points, keep > 1 ? 1 : keep)) return false;
+    if (pose.moved()) {
+        const float ox = pose.pivotX - pose.pivotX * pose.scaleX + pose.dx;
+        const float oy = pose.pivotY - pose.pivotY * pose.scaleY + pose.dy;
+        for (int i = 0; i < count; i += 2) {
+            points[i] = points[i] * pose.scaleX + ox;
+            points[i + 1] = points[i + 1] * pose.scaleY + oy;
+        }
+    }
+
+    width = w;
+    height = h;
+    memset(cells, 0, sizeof(int32_t) * stride * height);
 
     const float* anchor = points;
     for (uint8_t c = 0; c < topology.contourCount; ++c) {

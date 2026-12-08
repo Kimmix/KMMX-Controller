@@ -33,7 +33,9 @@
 ## Expressions
 
 Eyes and mouths are vector shapes in `src/Vectors/`: a few key poses per expression, morphed and rasterized on the
-fly with anti-aliasing, then mirrored onto the second panel. Static art (heart, googly eye, icons) stays in `src/Bitmaps/`.
+fly with anti-aliasing, then mirrored onto the second panel. One expression crossfades straight into the next, lip-sync
+shapes blend into each other, and the eyes follow head tilt, glance around, breathe and squash on bumps
+(`src/Renderer/FaceMotion.h`). Static art (heart, googly eye, icons) stays in `src/Bitmaps/`.
 
 | | Available |
 | --- | --- |
@@ -118,7 +120,8 @@ Where to configure things:
 - Eye and mouth clips live in `src/Vectors/` (format: [VECTOR_SPEC.md](src/Vectors/VECTOR_SPEC.md)); the tool that
   generates them from the VectorCraft pose sheet is private and not included.
 
-Host-side tests (no board needed) cover boop, fan PWM, viseme scoring, the startup queue and the vector rasterizer.
+Host-side tests (no board needed) cover boop, fan PWM, viseme scoring, the startup queue, the vector rasterizer, clip
+playback and crossfades, and face motion.
 Pass a host g++:
 
 ```bash
