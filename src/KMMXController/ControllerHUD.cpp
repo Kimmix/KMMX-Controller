@@ -14,7 +14,7 @@ namespace OLEDLayout {
     constexpr int FACE_EYE_X = 0;
     constexpr int FACE_EYE_Y = 0;
     constexpr int FACE_NOSE_X = 50;
-    constexpr int FACE_NOSE_Y = 9;
+    constexpr int FACE_NOSE_Y = 10;
     constexpr int FACE_MOUTH_X = 7;
     constexpr int FACE_MOUTH_Y = 18;
 

@@ -65,7 +65,7 @@ const uint8_t minimumPixelBrightness = 40;      // Minimum pixel brightness thre
 const uint8_t noseWidth = 8;
 const uint8_t noseHeight = 5;
 const uint8_t noseOffsetX = 56;
-const uint8_t noseOffsetY = 9;
+const uint8_t noseOffsetY = 10;
 // The nose is drawn in a taller canvas, with this many spare rows above and below, so it can ride up and down with
 // the mouth (NoseState) without being cut off.
 const uint8_t noseMargin = 3;
