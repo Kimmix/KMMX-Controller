@@ -1,6 +1,6 @@
 # ESP32-S3 N16 (16MB Flash) Custom Partition Table
-# Optimized for KMMX-Fursuit with MAXIMUM bitmap storage
-# No OTA - All space for app and data (plus 64KB for crash core dumps)
+# One large app partition, no OTA (plus 64KB for crash core dumps). Sized for the old bitmap faces;
+# the vector firmware is under 1MB, so OTA slots would now fit.
 # Name,   Type, SubType,  Offset,   Size,     Flags
 nvs,      data, nvs,      0x9000,   0x5000,
 app0,     app,  factory,  0x10000,  0xFE0000,

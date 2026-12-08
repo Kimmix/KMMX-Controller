@@ -234,7 +234,7 @@ void MouthState::talk() {
         player.hold(mouthDefaultClip, 0);  // closed: the idle rest frame
         return;
     }
-    // Openings 1..openingSteps walk the shape's strip from its first frame to its last
+    // Openings 1..openingSteps walk the shape's clip from its first frame to its last
     const Clip& clip = Viseme::clip(packed >> 8);
     player.hold(clip, float(opening - 1) / (Viseme::openingSteps - 1) * clip.last());
 }

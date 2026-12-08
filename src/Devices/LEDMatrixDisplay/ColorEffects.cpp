@@ -1,5 +1,4 @@
 #include "ColorEffects.h"
-#include "Bitmaps/Bitmaps.h"
 #include <math.h>
 
 ColorEffects::ColorEffects(uint8_t width, uint8_t height)

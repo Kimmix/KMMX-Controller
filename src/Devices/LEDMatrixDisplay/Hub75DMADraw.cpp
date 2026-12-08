@@ -2,10 +2,6 @@
 #include "config.h"
 #include "Renderer/GooglyEyeConfig.h"
 
-void Hub75DMA::drawFullscreen(const uint8_t* bitmap) {
-    drawBitmap(bitmap, panelWidth, panelHeight, 0, 0);
-}
-
 void Hub75DMA::drawEyePupil(const uint8_t* bitmap, int x, int y) {
     drawBitmap(bitmap, googlyPupilWidth, googlyPupilHeight, googlyPupilOffsetX + x, googlyPupilOffsetY + y);
 }
@@ -48,11 +44,6 @@ void Hub75DMA::drawEye(const AnimFrame& frame) {
     }
     lastEyeBitmap = frame.bitmap;  // Track last drawn eye bitmap
     drawBitmap(frame.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
-}
-
-void Hub75DMA::drawEye(const uint8_t* bitmapL, const uint8_t* bitmapR) {
-    lastEyeBitmap = bitmapL;  // Track left eye bitmap (for mirroring)
-    drawBitmap(bitmapL, bitmapR, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
 }
 
 void Hub75DMA::drawMouth(const AnimFrame& frame) {
@@ -99,47 +90,6 @@ void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight
             if (colRight >= 0 && colRight < screenWidth) {
                 getColorMap(pixel, row, colRight, r, g, b);
                 matrix->drawPixelRGB888(colRight, adjustedRow, r, g, b);
-            }
-        }
-    }
-}
-
-void Hub75DMA::drawBitmap(const uint8_t* bitmapL, const uint8_t* bitmapR, int imageWidth, int imageHeight, int offsetX, int offsetY) {
-    if (!ready) return;
-    const int mirrorBaseX = -offsetX + panelWidth;
-    const int screenWidth = panelWidth * 2;
-
-    for (int i = 0; i < imageHeight; i++) {
-        const int row = offsetY + i;
-        const uint8_t* rowPtrL = bitmapL + i * imageWidth;
-        const uint8_t* rowPtrR = bitmapR + i * imageWidth;
-
-        // Apply glitch effects (combined getter for efficiency)
-        int rowShift, verticalJitter;
-        getGlitchEffects(row, rowShift, verticalJitter);
-        const int adjustedRow = row + verticalJitter;
-
-        if (adjustedRow < 0 || adjustedRow >= panelHeight) continue;
-
-        for (int j = 0; j < imageWidth; j++) {
-            const uint8_t pixelL = pgm_read_byte(rowPtrL + j);
-            const uint8_t pixelR = pgm_read_byte(rowPtrR + j);
-            uint8_t r, g, b;
-
-            if (pixelL > minimumPixelBrightness) {
-                const int colLeft = offsetX + j + rowShift;
-                if (colLeft >= 0 && colLeft < screenWidth) {
-                    getColorMap(pixelL, row, colLeft, r, g, b);
-                    matrix->drawPixelRGB888(colLeft, adjustedRow, r, g, b);
-                }
-            }
-
-            if (pixelR > minimumPixelBrightness) {
-                const int colRight = mirrorBaseX + (panelWidth - 1 - j) + rowShift;
-                if (colRight >= 0 && colRight < screenWidth) {
-                    getColorMap(pixelR, row, colRight, r, g, b);
-                    matrix->drawPixelRGB888(colRight, adjustedRow, r, g, b);
-                }
             }
         }
     }

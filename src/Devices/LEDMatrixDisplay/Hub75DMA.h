@@ -305,23 +305,10 @@ class Hub75DMA {
 
     // Drawing functions for various bitmaps
     /**
-     * @brief Draws a bitmap fullscreen.
-     * @param bitmap Bitmap array
-     */
-    void drawFullscreen(const uint8_t* bitmap);
-
-    /**
      * @brief Draws an eye frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
     void drawEye(const AnimFrame& frame);
-
-    /**
-     * @brief Draws left and right eye bitmaps.
-     * @param bitmapL Left eye bitmap array
-     * @param bitmapR Right eye bitmap array
-     */
-    void drawEye(const uint8_t* bitmapL, const uint8_t* bitmapR);
 
     /**
      * @brief Draws an eye pupil bitmap at specified coordinates.
@@ -365,17 +352,6 @@ class Hub75DMA {
      */
     void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY);
 
-
-    /**
-     * @brief Draws left and right bitmaps at specified coordinates.
-     * @param bitmapL Left bitmap array
-     * @param bitmapR Right bitmap array
-     * @param imageWidth Width of the bitmaps
-     * @param imageHeight Height of the bitmaps
-     * @param offsetX X offset
-     * @param offsetY Y offset
-     */
-    void drawBitmap(const uint8_t* bitmapL, const uint8_t* bitmapR, int imageWidth, int imageHeight, int offsetX, int offsetY);
 
     /**
      * @brief Draws a bitmap with specified color at specified coordinates.

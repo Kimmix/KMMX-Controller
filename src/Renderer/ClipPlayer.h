@@ -53,14 +53,14 @@ public:
 
     static float ease(float t, Curve curve);
 
-    // Boop: how far along the strip a hand at this proximity reading should push the pose (0-1, smoothstep).
+    // Boop: how far along the clip a hand at this proximity reading should push the pose (0-1, smoothstep).
     static float proximityFraction(uint16_t proximity);
 
 private:
     enum class Phase : uint8_t { Hold, Enter, Loop, Exit, Glide };
 
-    static constexpr uint16_t exitMs = 250;        // full strip back to neutral
-    static constexpr uint16_t steerFullMs = 380;   // steer crosses the whole strip in this time at most
+    static constexpr uint16_t exitMs = 250;        // whole clip back to neutral
+    static constexpr uint16_t steerFullMs = 380;   // steer crosses the whole clip in this time at most
 
     const Clip* rest;
     const Clip* clip = nullptr;

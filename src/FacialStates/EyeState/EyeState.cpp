@@ -42,7 +42,7 @@ const Expression* findExpression(EyeStateEnum state) {
     return nullptr;
 }
 
-// ---- Idle glances: a pose part-way along a clip, as a fraction of the strip ----
+// ---- Idle glances: a pose part-way along a clip, as a fraction of its timeline ----
 struct IdleLook {
     const Clip* clip;
     float position;      // 0 = neutral, 1 = last frame
