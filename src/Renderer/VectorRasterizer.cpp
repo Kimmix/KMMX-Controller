@@ -68,7 +68,7 @@ RASTER_HOT bool VectorRasterizer::render(const FacePose& pose, uint8_t* out, int
     if (keep > 0) memcpy(points, pose.from, sizeof(float) * count);
     if (!sample(clip, pose.pose, points, keep > 1 ? 1 : keep)) return false;
     if (pose.moved()) {
-        const float ox = pose.pivotX - pose.pivotX * pose.scaleX + pose.dx;
+        const float ox = pose.pivotX - pose.pivotX * pose.scaleX + pose.dx + pose.mirroredDx;
         const float oy = pose.pivotY - pose.pivotY * pose.scaleY + pose.dy;
         for (int i = 0; i < count; i += 2) {
             points[i] = points[i] * pose.scaleX + ox;

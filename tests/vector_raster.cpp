@@ -331,6 +331,7 @@ static void blendAndMove() {
         pose.from = from.data();
         pose.fromWeight = weight;
         pose.dx = 1.3f;
+        pose.mirroredDx = -0.4f;
         pose.dy = -0.6f;
         pose.scaleX = 0.9f;
         pose.scaleY = 1.12f;
@@ -342,7 +343,7 @@ static void blendAndMove() {
         auto points = referencePoints(eyeSmileClip, 80.5);
         for (size_t i = 0; i < points.size(); ++i) {
             const double v = points[i] + (fromRef[i] - points[i]) * weight;
-            points[i] = i % 2 == 0 ? 14 + (v - 14) * 0.9 + 1.3 : 18 + (v - 18) * 1.12 - 0.6;
+            points[i] = i % 2 == 0 ? 14 + (v - 14) * 0.9 + 1.3 - 0.4 : 18 + (v - 18) * 1.12 - 0.6;
         }
         expectNear(got, reference(eyeSmileClip, points, 32, 18), "blended, moved pose");
     }

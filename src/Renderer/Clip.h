@@ -22,8 +22,10 @@ struct FacePose {
     float fromWeight = 0;         // 1 = all `from`, 0 = all the clip pose
     uint16_t fromId = 0;          // changes whenever `from` is refilled, so the display knows its cache is stale
 
-    // Scale about (pivotX, pivotY), then move by (dx, dy); pixels.
-    float dx = 0, dy = 0;
+    // Scale about (pivotX, pivotY), then move by (dx + mirroredDx, dy); pixels. dx moves both mirrored copies the
+    // same way on screen (the display draws the second one separately); mirroredDx moves each the same way in its
+    // own canvas, so mirrored copies move apart or together (one raster serves both).
+    float dx = 0, dy = 0, mirroredDx = 0;
     float scaleX = 1, scaleY = 1;
     float pivotX = 0, pivotY = 0;
 
@@ -31,12 +33,12 @@ struct FacePose {
     FacePose(const uint8_t* image) : bitmap(image) {}
     FacePose(const VectorClip& clip, float at) : shape(&clip), pose(at) {}
 
-    bool moved() const { return dx != 0 || dy != 0 || scaleX != 1 || scaleY != 1; }
+    bool moved() const { return dx != 0 || dy != 0 || mirroredDx != 0 || scaleX != 1 || scaleY != 1; }
 };
 
 // Whether two poses draw the same pixels without rasterizing them.
 inline bool samePose(const FacePose& a, const FacePose& b) {
     return a.bitmap == b.bitmap && a.shape == b.shape && a.pose == b.pose && a.from == b.from &&
-           a.fromWeight == b.fromWeight && a.fromId == b.fromId && a.dx == b.dx && a.dy == b.dy &&
+           a.fromWeight == b.fromWeight && a.fromId == b.fromId && a.dx == b.dx && a.dy == b.dy && a.mirroredDx == b.mirroredDx &&
            a.scaleX == b.scaleX && a.scaleY == b.scaleY && a.pivotX == b.pivotX && a.pivotY == b.pivotY;
 }

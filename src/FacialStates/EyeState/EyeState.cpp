@@ -91,6 +91,11 @@ void EyeState::draw(FacePose pose) {
 }
 
 void EyeState::update() {
+    // Boop: the eyes drift together toward the snout as the hand closes in, and stay together while it touches
+    const bool booping = currentState == EyeStateEnum::BOOP;
+    motion.setApproach(booping && boopCompleted                  ? 1
+                       : booping && inBoopRange(sensorData.proximity) ? ClipPlayer::proximityFraction(sensorData.proximity)
+                                                                    : 0);
     motion.update(sensorData, currentState == EyeStateEnum::IDLE && !isReturning, millis());
     if (isReturning) {
         draw(player.update());
@@ -201,12 +206,14 @@ void EyeState::setSensorData(const SensorData& data) {
 }
 
 void EyeState::setBoopCompleted(bool completed) {
+    if (completed && !boopCompleted) motion.wobble(1);  // the boop itself: a full jelly wobble
     boopCompleted = completed;
     stateStartTime = millis();
     customResetDuration = 0;
 }
 
 void EyeState::releaseBoop(unsigned long durationMs) {
+    motion.wobble(0.6f);  // letting go: a smaller one as the eyes spring back apart
     boopCompleted = false;
     player.loop();
     stateStartTime = millis();

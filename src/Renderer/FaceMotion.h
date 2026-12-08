@@ -32,13 +32,23 @@ constexpr float squashPerMs2 = 0.012f;     // squash per m/s^2 of sudden acceler
 constexpr float squashDeadband = 0.4f;     // m/s^2 of sensor noise to ignore
 constexpr float maxSquash = 0.12f;
 constexpr float squashBaselineSec = 0.35f; // how quickly "normal" acceleration adapts (gravity, slow moves)
+
+// Boop: the eyes drift together toward the snout as a hand closes in, then wobble like jelly after the boop.
+constexpr float approachPx = 3.0f;         // inward shift with the hand at the closest boop distance
+constexpr float approachSec = 0.06f;       // following a closing hand
+constexpr float approachReturnSec = 0.18f; // drifting back apart
+constexpr float wobbleHz = 6.0f;
+constexpr float wobbleDamping = 0.08f;     // share of critical damping: low = jiggles for longer (~1.5 s)
+constexpr float wobbleAmount = 0.12f;      // first swing of a full-strength wobble, as a share of the height
+constexpr float maxWobble = 0.2f;
 }  // namespace FaceMotionConfig
 
 /**
  * Whole-shape movement layered on the eye clips, so the face looks alive between expressions: gaze that
- * follows head tilt and makes small glances while idle, a slow breathing stretch, and squash and stretch on
- * bumps. Horizontal gaze moves the shape; vertical gaze, breathing and squash scale it about the pivot (the
- * bottom of the eye), so the eye stays planted on its lower edge.
+ * follows head tilt and makes small glances while idle, a slow breathing stretch, squash and stretch on
+ * bumps, and for a boop: the eyes drifting together as a hand closes in, then a jelly wobble. Horizontal gaze
+ * moves the shape; vertical gaze, breathing, squash and wobble scale it about the pivot (the bottom of the eye),
+ * so the eye stays planted on its lower edge.
  */
 class FaceMotion {
 public:
@@ -49,10 +59,16 @@ public:
     // Adds the movement to a clip pose; bitmaps are left alone.
     void apply(FacePose& pose) const;
     void seed(uint32_t value) { random = value ? value : 1; }
+    // How close a hand is for a boop: 0 = none, 1 = at the closest boop distance. The eyes follow it smoothly.
+    void setApproach(float closeness) { approachTarget = closeness < 0 ? 0 : closeness > 1 ? 1 : closeness; }
+    // Starts (or adds to) a jelly wobble; 1 = a full boop.
+    void wobble(float strength);
 
     float gazeX() const;     // pixels, + = toward the canvas's right
     float lift() const;      // share of height, + = taller (looking up)
     float squash() const { return squashAmount; }  // + = shorter and wider
+    float approach() const { return approachNow * FaceMotionConfig::approachPx; }  // pixels inward, toward the snout
+    float jelly() const { return wobbleNow; }       // + = shorter and wider
 
 private:
     float pivotX, pivotY;
@@ -68,6 +84,9 @@ private:
 
     float baseline = 0;  // slow-moving acceleration magnitude
     float squashAmount = 0, squashSpeed = 0;
+
+    float approachTarget = 0, approachNow = 0;
+    float wobbleNow = 0, wobbleSpeed = 0;
 
     uint32_t next();
     float uniform(float lo, float hi) { return lo + (hi - lo) * (next() >> 8) / 16777216.0f; }

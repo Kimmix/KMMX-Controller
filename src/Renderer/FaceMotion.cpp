@@ -64,6 +64,18 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
     squashSpeed += (omega * omega * (clampf(push, -maxSquash, maxSquash) - squashAmount) -
                     2 * squashDamping * omega * squashSpeed) * dt;
     squashAmount = clampf(squashAmount + squashSpeed * dt, -maxSquash, maxSquash);
+
+    // Boop: follow the hand in quickly, drift back apart more slowly; the wobble is a lightly damped spring.
+    const float approachTau = approachTarget > approachNow ? approachSec : approachReturnSec;
+    approachNow += (approachTarget - approachNow) * (dt > 0 ? 1 - expf(-dt / approachTau) : 0);
+    const float wobbleOmega = twoPi * wobbleHz;
+    wobbleSpeed += (-wobbleOmega * wobbleOmega * wobbleNow - 2 * wobbleDamping * wobbleOmega * wobbleSpeed) * dt;
+    wobbleNow = clampf(wobbleNow + wobbleSpeed * dt, -maxWobble, maxWobble);
+}
+
+void FaceMotion::wobble(float strength) {
+    // A kick in speed: the first swing reaches about wobbleAmount * strength, squashing first (like a poke).
+    wobbleSpeed += strength * wobbleAmount * twoPi * wobbleHz;
 }
 
 float FaceMotion::gazeX() const { return clampf(tiltX + glanceX, -maxGazePx, maxGazePx); }
@@ -75,6 +87,7 @@ void FaceMotion::apply(FacePose& pose) const {
     pose.pivotX = pivotX;
     pose.pivotY = pivotY;
     pose.dx += gazeX();
-    pose.scaleY *= (1 + lift() + breath) * (1 - squashAmount);
-    pose.scaleX *= 1 + squashAmount * 0.5f;
+    pose.mirroredDx += approach();
+    pose.scaleY *= (1 + lift() + breath) * (1 - squashAmount) * (1 - wobbleNow);
+    pose.scaleX *= (1 + squashAmount * 0.5f) * (1 + wobbleNow * 0.7f);
 }
