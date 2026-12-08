@@ -95,6 +95,18 @@ WobbleStyle wobbleForBoop(unsigned long approachMs, uint32_t random) {
     return style;
 }
 
+float Spring::step(float target, float hz, float damping, float dt) {
+    if (dt > 0.05f) dt = 0.05f;
+    const float omega = twoPi * hz;
+    speed += (-omega * omega * (value - target) - 2 * damping * omega * speed) * dt;
+    value += speed * dt;
+    if (fabsf(value - target) < 0.005f && fabsf(speed) < 0.05f) {
+        value = target;
+        speed = 0;
+    }
+    return value;
+}
+
 void Jelly::kick(const WobbleStyle& style, unsigned long now, uint16_t delayMs, float scale) {
     pending += style.strength * scale;
     pendingStyle = style;

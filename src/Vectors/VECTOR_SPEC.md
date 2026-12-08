@@ -40,7 +40,7 @@ the points linearly between neighbouring keys and rasterizes the result.
   1.25, `VectorRasterizer::maxOvershoot`), so an entrance can overshoot the expression and settle back. Further out
   it holds at that limit.
 - Because every clip of a kind shares one topology, the firmware also blends points across clips (crossfading one
-  expression into the next) and moves or scales the whole shape (gaze, squash) before rasterizing.
+  expression into the next) and moves, scales or skews the whole shape (gaze, squash, nose wings) before rasterizing.
 - Without a `loop` artboard a clip has keys only at `0` and `frameCount - 1` (plus any `mid` keys), and `loopStart`
   is timing metadata: the loop region is the last stretch of the plain morph.
 

@@ -60,17 +60,27 @@ constexpr float wobbleJitter = 0.15f;      // +-15% on strength and jiggle speed
 // The mouth wobbles with the eyes, a little smaller and a beat later, so the face reads as jelly, not one sheet.
 constexpr float mouthWobble = 0.75f;
 constexpr uint16_t mouthWobbleDelayMs = 60;
-constexpr float noseWobble = 0.75f;               // the nose, between the eyes and mouth in timing
-constexpr uint16_t noseWobbleDelayMs = 30;
+constexpr float noseWobble = 1.3f;                // the nose takes the poke: first and biggest
+constexpr uint16_t noseWobbleDelayMs = 0;
 
 // The nose rides on the mouth: it follows the top edge of the mouth next to the seam by a share of how far that
-// edge has moved from the neutral mouth's, and squashes a little when an opening mouth pushes it up.
+// edge has moved from the neutral mouth's, and squashes a little when an opening mouth pushes it up. Its wings (the
+// outer ends) lift or droop with the mouth's expression (the table in NoseState.cpp). Both move on a spring, so a
+// mouth snapping open pops the nose up past its mark and it settles back.
 constexpr float noseFollow = 0.3f;         // share of the mouth's movement
-constexpr float maxNoseShiftPx = 1.5f;     // either way
-constexpr float noseFollowSec = 0.04f;     // smoothing, so it trails the mouth by a hair
+constexpr float maxNoseShiftPx = 1.5f;     // either way, before the spring's overshoot
+constexpr float maxNoseMovePx = 1.8f;      // either way, with the overshoot
+constexpr float maxNoseWingsPx = 1.2f;     // how far the outer ends may lift or droop, with the overshoot
+constexpr float noseSpringHz = 5.0f;
+constexpr float noseSpringDamping = 0.4f;  // share of critical damping: about 25% overshoot
 constexpr float noseSquash = 0.1f;         // shorter (and half that wider) when pushed up noseSquashFullPx or more
 constexpr float noseSquashFullPx = 1.0f;
 constexpr int noseFollowColumns = 6;       // mouth columns next to the seam that the nose reads
+// Boop: the nose winces as the hand closes in (scrunched shorter, wings tucked up), takes the poke as a big squash,
+// and springs back wobbling more than the rest of the face.
+constexpr float noseScrunch = 0.15f;       // shorter with the hand at the closest boop distance
+constexpr float noseScrunchWingsPx = 0.8f;
+constexpr float maxNoseSquash = 0.2f;      // pushed up and scrunched together
 }  // namespace FaceMotionConfig
 
 // Where the eyes have drifted to at this time, in pixels (+x = toward the canvas's right, +y = down).
@@ -91,6 +101,13 @@ WobbleStyle wobbleForBoop(unsigned long approachMs, uint32_t random);
 // averaged over the first `columns` columns with shape in them, counting in from the right (the seam). NAN for an
 // empty buffer.
 float topEdgeNearSeam(const uint8_t* coverage, int width, int height, int columns);
+
+// A spring chasing a target: hz sets how quickly, damping (share of critical) how far it overshoots. It lands
+// exactly on a still target, so a settled shape stays cached.
+struct Spring {
+    float value = 0, speed = 0;
+    float step(float target, float hz, float damping, float dt);
+};
 
 /**
  * A jelly wobble: a lightly damped spring that squashes and stretches a shape after a kick.
@@ -146,6 +163,7 @@ public:
     float squash() const { return squashAmount; }  // + = shorter and wider
     float approach() const { return approachNow * FaceMotionConfig::approachPx; }  // pixels inward, toward the snout
     float jelly() const { return wobbling.amount(); }  // + = shorter and wider
+    float closeness() const { return approachNow; }   // the boop hand, smoothed: 0 = none, 1 = closest
 
 private:
     float pivotX, pivotY;

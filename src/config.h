@@ -68,7 +68,7 @@ const uint8_t noseOffsetX = 56;
 const uint8_t noseOffsetY = 7;
 // The nose is drawn in a taller canvas, with this many spare rows above and below, so it can ride up and down with
 // the mouth (NoseState) without being cut off.
-const uint8_t noseMargin = 2;
+const uint8_t noseMargin = 3;
 const uint8_t noseCanvasHeight = noseHeight + 2 * noseMargin;
 
 // Eyes

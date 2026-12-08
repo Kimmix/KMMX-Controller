@@ -338,13 +338,16 @@ static void blendAndMove() {
         pose.scaleY = 1.12f;
         pose.pivotX = 14;
         pose.pivotY = 18;
+        pose.skewY = -0.06f;
         std::vector<uint8_t> got(32 * 18);
         assert(raster.render(pose, got.data(), 32, 18));
 
         auto points = referencePoints(eyeSmileClip, 80.5);
-        for (size_t i = 0; i < points.size(); ++i) {
-            const double v = points[i] + (fromRef[i] - points[i]) * weight;
-            points[i] = i % 2 == 0 ? 14 + (v - 14) * 0.9 + 1.3 - 0.4 : 18 + (v - 18) * 1.12 - 0.6;
+        for (size_t i = 0; i < points.size(); i += 2) {
+            const double x = points[i] + (fromRef[i] - points[i]) * weight;
+            const double y = points[i + 1] + (fromRef[i + 1] - points[i + 1]) * weight;
+            points[i] = 14 + (x - 14) * 0.9 + 1.3 - 0.4;
+            points[i + 1] = 18 + (y - 18) * 1.12 - 0.6 - 0.06 * (x - 14);
         }
         expectNear(got, reference(eyeSmileClip, points, 32, 18), "blended, moved pose");
     }
@@ -356,7 +359,7 @@ static void blendAndMove() {
     VectorRasterizer::sample(eyeSmileClip, 127, mixed.data(), 0);
     const auto smile = referencePoints(eyeSmileClip, 127);
     for (size_t i = 0; i < mixed.size(); ++i) assert(std::fabs(mixed[i] - smile[i]) < 1e-4);
-    std::printf("  blend, move and scale match the reference\n");
+    std::printf("  blend, move, scale and skew match the reference\n");
 }
 
 // The vector nose replaced a hand-drawn 8x5 bitmap; its outline was fitted to it, and should stay close.

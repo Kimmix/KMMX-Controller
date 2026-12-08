@@ -258,5 +258,15 @@ int main() {
         // AH opens far enough to push the nose its whole way up.
         assert((top(mouthAHClip) - rest) * noseFollow < -maxNoseShiftPx);
     }
-    std::printf("  tilt gaze, glances, squash, breathing, boop approach, wobble and the nose's mouth reading behave\n");
+    // The nose's spring: pops about a quarter past a step, then lands exactly on it and stops.
+    {
+        Spring spring;
+        float peak = 0;
+        int frames = 0;
+        for (; frames < 500 && !(spring.value == 1 && spring.speed == 0); ++frames)
+            peak = std::fmax(peak, spring.step(1, noseSpringHz, noseSpringDamping, 0.008f));
+        assert(peak > 1.15f && peak < 1.35f);
+        assert(spring.value == 1 && frames * 8 < 1500);
+    }
+    std::printf("  tilt gaze, glances, squash, breathing, boop approach, wobble, the nose's mouth reading and spring behave\n");
 }

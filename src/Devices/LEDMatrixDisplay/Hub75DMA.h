@@ -22,6 +22,7 @@ class Hub75DMA {
     // Last rendered bitmaps for OLED mirroring
     const uint8_t* lastEyeBitmap = nullptr;
     const uint8_t* lastMouthBitmap = nullptr;
+    FacePose lastMouthPose;
     const uint8_t* lastNoseBitmap = nullptr;
 
     // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
@@ -348,6 +349,8 @@ class Hub75DMA {
      * @return Pointer to the last mouth bitmap, or nullptr if none drawn yet
      */
     const uint8_t* getLastMouthBitmap() const { return lastMouthBitmap; }
+    // The last mouth clip pose drawn (which expression, how far in); no shape before the first.
+    const FacePose& getLastMouthPose() const { return lastMouthPose; }
 
     /**
      * @brief Rasterizes a pose into a caller's buffer, outside the drawing (no cache, nothing drawn).

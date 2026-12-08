@@ -67,6 +67,7 @@ void Hub75DMA::drawMouth(const FacePose& frame) {
         const uint8_t* bitmap = rasterize(frame, mouthTarget, mouthWidth, mouthHeight);
         if (!bitmap) return;
         lastMouthBitmap = bitmap;
+        lastMouthPose = frame;
         drawBitmap(bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
         return;
     }

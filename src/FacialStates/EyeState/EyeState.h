@@ -47,6 +47,8 @@ class EyeState {
     void releaseBoop(unsigned long durationMs);
     // A jelly wobble of the eyes (on a boop, with the heart).
     void wobble(const WobbleStyle& style);
+    // How close a boop hand is, smoothed: 0 = none, 1 = at the closest boop distance (or touching).
+    float boopCloseness() const { return motion.closeness(); }
 
    private:
     Hub75DMA* display;

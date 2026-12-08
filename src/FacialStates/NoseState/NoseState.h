@@ -14,7 +14,8 @@
  *
  * It rides on the mouth: each frame it reads the top edge of the mouth just drawn, next to the seam, and follows a
  * share of how far that edge has moved from the neutral mouth's (FaceMotionConfig::noseFollow), squashing a little
- * when pushed up. Update it after the mouth.
+ * when pushed up. Its wings lift or droop with the mouth's expression, and it winces as a boop hand closes in.
+ * Position and wings move on springs, so they pop past their mark and settle. Update it after the mouth.
  */
 class NoseState {
    public:
@@ -25,14 +26,19 @@ class NoseState {
     void rest() { player.exit(); }
     // A jelly wobble with the eyes' and mouth's (on a boop, with the heart).
     void wobble(const WobbleStyle& style);
+    // How close a boop hand is: 0 = none, 1 = closest (EyeState::boopCloseness, already smoothed).
+    void setApproach(float closeness) { approach = closeness; }
 
    private:
     Hub75DMA* display;
     ClipPlayer player{noseNeutralClip};
     Jelly jelly;
     float restTop = NAN;    // the neutral mouth's top edge near the seam
-    float shift = 0;        // pixels, + = down
+    Spring shift;           // pixels, + = down
+    Spring wings;           // pixels the outer ends rise, + = up
+    float approach = 0;
     unsigned long last = 0;
 
-    float mouthShift(unsigned long now);
+    float shiftTarget();
+    static float wingsTarget(const FacePose& mouth);
 };

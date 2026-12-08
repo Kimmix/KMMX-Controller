@@ -3,29 +3,59 @@
 
 using namespace FaceMotionConfig;
 
+namespace {
+// How far the nose's wings lift (+) or droop (-) with each mouth expression, in pixels at its outer end, once the
+// mouth is all the way into it. Mouths not listed leave the wings level.
+struct MouthWings {
+    const VectorClip* mouth;
+    float px;
+};
+const MouthWings mouthWings[] = {
+    {&mouthAngryClip, 1.0f},   // a snarl wrinkles it up
+    {&mouthWahClip, 0.8f},     // a big grin scrunches it
+    {&mouthDroolingClip, 0.4f},
+    {&mouthDefaultClip, 0.4f},  // the idle breath: a hair with every inhale
+    {&mouthEEClip, 0.3f},
+    {&mouthWorryClip, -0.9f},
+    {&mouthPoutClip, -0.7f},
+    {&mouthEhClip, -0.5f},
+    {&mouthLowerClip, -0.3f},
+};
+
+// Steps of 1/32 px: a slow mouth (idle breathing) redraws the nose only when it has moved a visible bit.
+float quantized(float px) { return roundf(px * 32) / 32; }
+float clamped(float v, float limit) { return fmaxf(-limit, fminf(limit, v)); }
+}  // namespace
+
 void NoseState::update() {
     const unsigned long now = millis();
+    const float dt = last ? (now - last) / 1000.0f : 0;
+    last = now;
     jelly.update(now);
     FacePose pose = player.update();
     if (pose.shape) {
-        const float moved = mouthShift(now);
-        // Pushed up: shorter about its top (the bottom gives way) and a little wider, about the seam so the two
-        // halves never pull apart. The jelly wobble rides on top, still about the nose's middle.
+        const float moved = clamped(quantized(shift.step(shiftTarget(), noseSpringHz, noseSpringDamping, dt)), maxNoseMovePx);
+        const float wingTarget = wingsTarget(display->getLastMouthPose()) + approach * noseScrunchWingsPx;
+        const float lift = clamped(quantized(wings.step(wingTarget, noseSpringHz, noseSpringDamping, dt)), maxNoseWingsPx);
+        // Shorter about its top (the bottom gives way) and a little wider: pushed up by the mouth, or wincing at a
+        // boop. All about the seam, so the two halves never pull apart. The jelly wobble rides on top, about the
+        // nose's middle.
         const float pushed = moved < 0 ? noseSquash * fminf(1, -moved / noseSquashFullPx) : 0;
-        if (moved != 0 || jelly.amount() != 0) {
+        const float squash = fminf(maxNoseSquash, pushed + quantized(approach) * noseScrunch);
+        if (moved != 0 || lift != 0 || squash != 0 || jelly.amount() != 0) {
             pose.pivotX = noseWidth;
             pose.pivotY = 0;
-            pose.scaleX *= (1 + pushed * 0.5f) * jelly.scaleX();
-            pose.scaleY *= (1 - pushed) * jelly.scaleY();
+            pose.scaleX *= (1 + squash * 0.5f) * jelly.scaleX();
+            pose.scaleY *= (1 - squash) * jelly.scaleY();
             pose.dy += noseHeight / 2.0f * (1 - jelly.scaleY()) + moved;
+            pose.skewY = lift / noseWidth;  // the outer end (x = 0) rises by `lift`, the seam stays put
         }
     }
     display->drawNose(pose);
 }
 
-// How far the nose follows the mouth this frame, smoothed: + = down. Exactly 0 while the mouth is at rest, so a
-// still nose stays cached.
-float NoseState::mouthShift(unsigned long now) {
+// Where the mouth asks the nose to be: + = down. Exactly 0 while the mouth is at rest.
+float NoseState::shiftTarget() {
     if (isnan(restTop)) {
         uint8_t* neutral = new uint8_t[mouthWidth * mouthHeight];
         if (display->renderOffscreen(FacePose(mouthNeutralClip, 0), neutral, mouthWidth, mouthHeight))
@@ -33,17 +63,20 @@ float NoseState::mouthShift(unsigned long now) {
         delete[] neutral;
         if (isnan(restTop)) restTop = 0;
     }
-    float target = 0;
     const uint8_t* mouth = display->getLastMouthBitmap();
     const float top = mouth ? topEdgeNearSeam(mouth, mouthWidth, mouthHeight, noseFollowColumns) : NAN;
-    if (!isnan(top)) target = fmaxf(-maxNoseShiftPx, fminf(maxNoseShiftPx, (top - restTop) * noseFollow));
+    return isnan(top) ? 0 : clamped((top - restTop) * noseFollow, maxNoseShiftPx);
+}
 
-    const float dt = last ? (now - last) / 1000.0f : 0;
-    last = now;
-    shift += (target - shift) * (1 - expf(-dt / noseFollowSec));
-    if (fabsf(target - shift) < 0.01f) shift = target;  // land exactly, so the pose stops changing
-    // In 1/32 px steps: a slow mouth (idle breathing) redraws the nose only when it has moved a visible bit.
-    return roundf(shift * 32) / 32;
+// The wings for the mouth's expression, by how far into it the mouth is (past the end while it overshoots).
+float NoseState::wingsTarget(const FacePose& mouth) {
+    if (!mouth.shape || mouth.shape->last() == 0) return 0;
+    for (const MouthWings& entry : mouthWings) {
+        if (entry.mouth != mouth.shape) continue;
+        const float into = fmaxf(0, fminf(1.25f, mouth.pose / mouth.shape->last()));
+        return entry.px * into;
+    }
+    return 0;
 }
 
 void NoseState::wobble(const WobbleStyle& style) {

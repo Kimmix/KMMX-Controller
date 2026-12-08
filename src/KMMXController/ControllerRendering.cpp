@@ -62,6 +62,7 @@ void KMMXController::renderTask(void* parameter) {
             ctrl->slotMachine.render();
         } else {
             ctrl->mouthState.update();
+            ctrl->noseState.setApproach(ctrl->eyeState.boopCloseness());
             ctrl->noseState.update();  // after the mouth: it follows the mouth's top edge
             ctrl->eyeState.update();
             ctrl->fxState.update();
