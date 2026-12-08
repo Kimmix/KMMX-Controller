@@ -37,7 +37,7 @@ class Hub75DMA {
     uint8_t eyeBuffers[2][eyeWidth * eyeHeight];
     uint8_t rightEyeBuffers[2][eyeWidth * eyeHeight];
     uint8_t mouthBuffers[2][mouthWidth * mouthHeight];
-    uint8_t noseBuffers[2][noseWidth * noseHeight];
+    uint8_t noseBuffers[2][noseWidth * noseCanvasHeight];
     VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
     // The right eye is the left one mirrored; it is rasterized on its own only when the eyes look sideways,
     // since both must move the same way on screen while the mirror would move them apart.
@@ -326,8 +326,8 @@ class Hub75DMA {
     void drawEyePupil(const uint8_t* bitmap, int x, int y);
 
     /**
-     * @brief Draws a nose frame: a clip pose (rasterized), or a bitmap.
-     * @param frame Frame to draw; a bitmap pointer converts implicitly
+     * @brief Draws a nose clip pose (rasterized), in a canvas noseMargin rows taller above and below; bitmaps are
+     * ignored.
      */
     void drawNose(const FacePose& frame);
 
@@ -348,6 +348,11 @@ class Hub75DMA {
      * @return Pointer to the last mouth bitmap, or nullptr if none drawn yet
      */
     const uint8_t* getLastMouthBitmap() const { return lastMouthBitmap; }
+
+    /**
+     * @brief Rasterizes a pose into a caller's buffer, outside the drawing (no cache, nothing drawn).
+     */
+    bool renderOffscreen(const FacePose& pose, uint8_t* out, int width, int height) { return rasterizer.render(pose, out, width, height); }
 
     /**
      * @brief Gets the last drawn nose bitmap pointer.

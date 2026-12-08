@@ -35,7 +35,8 @@
 Eyes, mouths and the nose are vector shapes in `src/Vectors/`: a few key poses per expression, morphed and rasterized on the
 fly with anti-aliasing, then mirrored onto the second panel. One expression crossfades straight into the next, lip-sync
 shapes blend into each other, and the eyes follow head tilt, glance around, breathe and squash on bumps
-(`src/Renderer/FaceMotion.h`). Static art (heart, googly eye, blush) stays in `src/Bitmaps/`.
+(`src/Renderer/FaceMotion.h`). The nose rides on the mouth, lifting and squashing a little as it opens. Static art (heart,
+googly eye, blush) stays in `src/Bitmaps/`.
 
 | | Available |
 | --- | --- |

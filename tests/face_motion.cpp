@@ -2,8 +2,12 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 
+#define PROGMEM
 #include "Renderer/FaceMotion.h"
+#include "Renderer/VectorRasterizer.h"
+#include "Vectors/mouth/mouthVectors.h"
 
 using namespace FaceMotionConfig;
 
@@ -220,5 +224,39 @@ int main() {
         assert(std::fabs(near.mirroredDx - approachPx) < 0.01f);
         assert(std::fabs(pose.scaleY - 1) <= breathDepth + 0.001f);
     }
-    std::printf("  tilt gaze, glances, squash, breathing, boop approach and wobble behave\n");
+
+    // The nose's reading of the mouth: a straight edge reads back to the sub-pixel, wherever it sits in its row.
+    {
+        uint8_t buffer[10 * 8] = {};
+        for (const float edge : {3.0f, 3.4f, 3.7f, 0.2f}) {
+            for (int y = 0; y < 8; ++y)
+                for (int x = 0; x < 10; ++x) {
+                    const float cover = std::fmin(1.0f, std::fmax(0.0f, y + 1 - edge));
+                    buffer[y * 10 + x] = x >= 4 ? uint8_t(cover * 255 + 0.5f) : 0;
+                }
+            assert(std::fabs(topEdgeNearSeam(buffer, 10, 8, 3) - edge) < 0.01f);
+            // Empty columns at the seam are skipped: it reads the first columns in from the seam that have shape.
+            for (int y = 0; y < 8; ++y) buffer[y * 10 + 9] = buffer[y * 10 + 8] = 0;
+            assert(std::fabs(topEdgeNearSeam(buffer, 10, 8, 3) - edge) < 0.01f);
+        }
+        const uint8_t empty[4 * 4] = {};
+        assert(std::isnan(topEdgeNearSeam(empty, 4, 4, 2)));
+    }
+
+    // On the real mouths (50 x 14): opening wide raises the edge well above neutral, a small one lowers it.
+    {
+        static VectorRasterizer raster;
+        static uint8_t mouth[50 * 14];
+        auto top = [&](const VectorClip& clip) {
+            const bool drawn = raster.render(clip, clip.last(), mouth, 50, 14);
+            assert(drawn);
+            return topEdgeNearSeam(mouth, 50, 14, noseFollowColumns);
+        };
+        const float rest = top(mouthNeutralClip);
+        assert(top(mouthAHClip) < rest - 3 && top(mouthShockClip) < rest - 3);
+        assert(top(mouthSmallClip) > rest);
+        // AH opens far enough to push the nose its whole way up.
+        assert((top(mouthAHClip) - rest) * noseFollow < -maxNoseShiftPx);
+    }
+    std::printf("  tilt gaze, glances, squash, breathing, boop approach, wobble and the nose's mouth reading behave\n");
 }

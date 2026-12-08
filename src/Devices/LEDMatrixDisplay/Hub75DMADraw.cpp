@@ -7,10 +7,14 @@ void Hub75DMA::drawEyePupil(const uint8_t* bitmap, int x, int y) {
 }
 
 void Hub75DMA::drawNose(const FacePose& frame) {
-    const uint8_t* bitmap = frame.shape ? rasterize(frame, noseTarget, noseWidth, noseHeight) : frame.bitmap;
+    if (!frame.shape) return;
+    // Into the taller nose canvas (noseMargin spare rows above and below), so it can move up and down.
+    FacePose padded = frame;
+    padded.dy += noseMargin;
+    const uint8_t* bitmap = rasterize(padded, noseTarget, noseWidth, noseCanvasHeight);
     if (!bitmap) return;
     lastNoseBitmap = bitmap;
-    drawBitmap(bitmap, noseWidth, noseHeight, noseOffsetX, noseOffsetY);
+    drawBitmap(bitmap, noseWidth, noseCanvasHeight, noseOffsetX, noseOffsetY - noseMargin);
 }
 
 const uint8_t* Hub75DMA::rasterize(const FacePose& frame, VectorTarget& target, int width, int height) {

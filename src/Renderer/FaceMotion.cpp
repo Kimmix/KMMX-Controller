@@ -120,8 +120,26 @@ void Jelly::update(unsigned long now) {
 }
 
 void Jelly::apply(FacePose& pose) const {
-    pose.scaleY *= 1 - value;
-    pose.scaleX *= 1 + value * 0.7f;
+    pose.scaleY *= scaleY();
+    pose.scaleX *= scaleX();
+}
+
+float topEdgeNearSeam(const uint8_t* coverage, int width, int height, int columns) {
+    float sum = 0;
+    int found = 0;
+    for (int x = width - 1; x >= 0 && found < columns; --x) {
+        // The first solid-ish pixel, then the edge inside it or the one above from their partial coverage:
+        // an edge at y = 3.4 leaves row 3 at 60% and row 4 full; one at 3.7 leaves row 3 at 30%.
+        for (int y = 0; y < height; ++y) {
+            const int c = coverage[y * width + x];
+            if (c < 128) continue;
+            const float above = y > 0 ? coverage[(y - 1) * width + x] / 255.0f : 0;
+            sum += y + 1 - c / 255.0f - above;
+            ++found;
+            break;
+        }
+    }
+    return found ? sum / found : NAN;
 }
 
 float FaceMotion::gazeX() const { return clampf(tiltX + glanceX, -maxGazePx, maxGazePx); }

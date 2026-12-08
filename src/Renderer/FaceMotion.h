@@ -62,6 +62,15 @@ constexpr float mouthWobble = 0.75f;
 constexpr uint16_t mouthWobbleDelayMs = 60;
 constexpr float noseWobble = 0.75f;               // the nose, between the eyes and mouth in timing
 constexpr uint16_t noseWobbleDelayMs = 30;
+
+// The nose rides on the mouth: it follows the top edge of the mouth next to the seam by a share of how far that
+// edge has moved from the neutral mouth's, and squashes a little when an opening mouth pushes it up.
+constexpr float noseFollow = 0.3f;         // share of the mouth's movement
+constexpr float maxNoseShiftPx = 1.5f;     // either way
+constexpr float noseFollowSec = 0.04f;     // smoothing, so it trails the mouth by a hair
+constexpr float noseSquash = 0.1f;         // shorter (and half that wider) when pushed up noseSquashFullPx or more
+constexpr float noseSquashFullPx = 1.0f;
+constexpr int noseFollowColumns = 6;       // mouth columns next to the seam that the nose reads
 }  // namespace FaceMotionConfig
 
 // Where the eyes have drifted to at this time, in pixels (+x = toward the canvas's right, +y = down).
@@ -78,6 +87,11 @@ struct WobbleStyle {
 // The wobble for a boop whose hand took approachMs to arrive. random: any value, it picks the per-boop variation.
 WobbleStyle wobbleForBoop(unsigned long approachMs, uint32_t random);
 
+// Where the top edge of a shape is, in pixels from the top of its coverage buffer (sub-pixel, from anti-aliasing),
+// averaged over the first `columns` columns with shape in them, counting in from the right (the seam). NAN for an
+// empty buffer.
+float topEdgeNearSeam(const uint8_t* coverage, int width, int height, int columns);
+
 /**
  * A jelly wobble: a lightly damped spring that squashes and stretches a shape after a kick.
  * The eyes have one inside FaceMotion; the mouth has its own.
@@ -91,6 +105,8 @@ public:
     void update(unsigned long now);
     // + = shorter and wider; exactly 0 once settled, so a still shape stays cached.
     float amount() const { return value; }
+    float scaleX() const { return 1 + value * 0.7f; }
+    float scaleY() const { return 1 - value; }
     // Squashes or stretches the pose about its pivot by the current amount.
     void apply(FacePose& pose) const;
 

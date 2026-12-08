@@ -243,7 +243,7 @@ void KMMXController::drawOLEDFaceMirror() {
 
     // Draw nose
     if (noseBitmap) {
-        oledDisplay.drawBitmap(FACE_NOSE_X, FACE_NOSE_Y, noseBitmap, noseWidth, noseHeight);
+        oledDisplay.drawBitmap(FACE_NOSE_X, FACE_NOSE_Y - noseMargin, noseBitmap, noseWidth, noseCanvasHeight);
     }
 
     // Draw mouth
