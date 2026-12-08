@@ -32,7 +32,8 @@ struct Motion {
  */
 class ClipPlayer {
 public:
-    explicit ClipPlayer(const uint8_t* neutral) : neutral(neutral) {}
+    // rest: the one-frame neutral clip shown before any clip plays (eyeRestClip, mouthRestClip).
+    explicit ClipPlayer(const Clip& rest) : rest(&rest) {}
 
     void play(const Clip& clip, const Motion& motion);
     void resume();
@@ -61,7 +62,7 @@ private:
     static constexpr uint16_t exitMs = 250;        // full strip back to neutral
     static constexpr uint16_t steerFullMs = 380;   // steer crosses the whole strip in this time at most
 
-    const uint8_t* neutral;
+    const Clip* rest;
     const Clip* clip = nullptr;
     Motion motion = {};
     Phase phase = Phase::Hold;
@@ -76,5 +77,5 @@ private:
     void startMove(Phase next, float target, unsigned long ms, Curve curve, unsigned long delayMs = 0);
     void setClip(const Clip& next);
     void nextSwing();
-    AnimFrame frame() const { return clip ? clip->at(currentPose) : AnimFrame(neutral); }
+    AnimFrame frame() const { return clip ? clip->at(currentPose) : rest->at(0); }
 };

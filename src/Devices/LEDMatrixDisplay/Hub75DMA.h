@@ -4,6 +4,7 @@
 #include "config.h"
 #include "Bitmaps/Bitmaps.h"
 #include "ColorEffects.h"
+#include "Renderer/VectorRasterizer.h"
 
 class Hub75DMA {
    private:
@@ -20,6 +21,30 @@ class Hub75DMA {
     // Last rendered bitmaps for OLED mirroring
     const uint8_t* lastEyeBitmap = nullptr;
     const uint8_t* lastMouthBitmap = nullptr;
+
+    // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
+    // just finished as its last bitmap, so the OLED mirror (other core) reads a finished buffer: the render
+    // task only writes into it again one frame later.
+    struct VectorTarget {
+        uint8_t* buffers[2];
+        uint8_t back = 0;
+        const VectorClip* shape = nullptr;  // pose held by the published buffer
+        float pose = -1;
+    };
+    VectorRasterizer rasterizer;
+    uint8_t eyeBuffers[2][eyeWidth * eyeHeight];
+    uint8_t mouthBuffers[2][mouthWidth * mouthHeight];
+    VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
+    VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
+
+    // Rasterizes a vector pose (or reuses the published buffer if the pose hasn't changed); null on failure.
+    const uint8_t* rasterize(const AnimFrame& frame, VectorTarget& target, int width, int height);
+
+#ifndef NDEBUG
+    // Rasterizer timing, printed every few seconds in debug builds.
+    uint32_t rasterMicros = 0, rasterMaxMicros = 0, rasterCount = 0;
+    unsigned long rasterReportAt = 0;
+#endif
 
     // Glitch effect state tracking
     struct GlitchState {

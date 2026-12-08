@@ -45,7 +45,7 @@ class EyeState {
 
    private:
     Hub75DMA* display;
-    ClipPlayer player{eyeDefault};
+    ClipPlayer player{eyeRestClip};
     SensorData sensorData;
     GooglyEye googlyEye;
     EyeStateEnum prevState = EyeStateEnum::IDLE, currentState = EyeStateEnum::IDLE;

@@ -44,7 +44,7 @@ class MouthState {
 
    private:
     Hub75DMA* display;
-    ClipPlayer player{mouthDefault1};
+    ClipPlayer player{mouthRestClip};
     SensorData sensorData;
     bool boopCompleted = false;
     MouthStateEnum prevState = MouthStateEnum::IDLE;

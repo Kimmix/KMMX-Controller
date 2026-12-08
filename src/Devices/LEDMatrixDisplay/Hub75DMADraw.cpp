@@ -14,7 +14,38 @@ void Hub75DMA::drawNose(const uint8_t* bitmap) {
     drawBitmap(bitmap, noseWidth, noseHeight, noseOffsetX, noseOffsetY);
 }
 
+const uint8_t* Hub75DMA::rasterize(const AnimFrame& frame, VectorTarget& target, int width, int height) {
+    if (frame.shape == target.shape && frame.pose == target.pose) return target.buffers[target.back ^ 1];
+#ifndef NDEBUG
+    const uint32_t start = micros();
+#endif
+    uint8_t* buffer = target.buffers[target.back];
+    if (!rasterizer.render(*frame.shape, frame.pose, buffer, width, height)) return nullptr;
+    target.back ^= 1;
+    target.shape = frame.shape;
+    target.pose = frame.pose;
+#ifndef NDEBUG
+    const uint32_t spent = micros() - start;
+    rasterMicros += spent;
+    if (spent > rasterMaxMicros) rasterMaxMicros = spent;
+    ++rasterCount;
+    if ((long)(millis() - rasterReportAt) >= 0) {
+        if (rasterCount) Serial.printf("Vector raster: %u poses, avg %u us, max %u us\n", (unsigned)rasterCount, (unsigned)(rasterMicros / rasterCount), (unsigned)rasterMaxMicros);
+        rasterMicros = rasterMaxMicros = rasterCount = 0;
+        rasterReportAt = millis() + 5000;
+    }
+#endif
+    return buffer;
+}
+
 void Hub75DMA::drawEye(const AnimFrame& frame) {
+    if (frame.shape) {
+        const uint8_t* bitmap = rasterize(frame, eyeTarget, eyeWidth, eyeHeight);
+        if (!bitmap) return;
+        lastEyeBitmap = bitmap;
+        drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+        return;
+    }
     lastEyeBitmap = frame.nearest();  // Track last drawn eye bitmap
     drawBitmap(frame, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
 }
@@ -25,6 +56,13 @@ void Hub75DMA::drawEye(const uint8_t* bitmapL, const uint8_t* bitmapR) {
 }
 
 void Hub75DMA::drawMouth(const AnimFrame& frame) {
+    if (frame.shape) {
+        const uint8_t* bitmap = rasterize(frame, mouthTarget, mouthWidth, mouthHeight);
+        if (!bitmap) return;
+        lastMouthBitmap = bitmap;
+        drawBitmap(bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
+        return;
+    }
     lastMouthBitmap = frame.nearest();  // Track last drawn mouth bitmap
     drawBitmap(frame, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
 }
