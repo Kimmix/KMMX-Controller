@@ -47,4 +47,4 @@ static const int16_t PROGMEM eyeUnimpressedKey1[234] = {
        708,   448,   708,   448,   708,   448,
 };
 static const VectorKey eyeUnimpressedKeys[] = {{0, eyeNeutralPoints}, {95, eyeUnimpressedKey1}};
-static const VectorClip eyeUnimpressedVClip = {&eyeTopology, eyeUnimpressedKeys, 2, 96, 67};
+static const VectorClip eyeUnimpressedClip = {&eyeTopology, eyeUnimpressedKeys, 2, 96, 67};

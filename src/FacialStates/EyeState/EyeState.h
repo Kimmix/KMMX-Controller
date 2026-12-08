@@ -3,6 +3,7 @@
 #include <Adafruit_Sensor.h>
 #include "Devices/LEDMatrixDisplay/Hub75DMA.h"
 #include "Bitmaps/Bitmaps.h"
+#include "Vectors/Vectors.h"
 #include "Utils/Utils.h"
 #include "Renderer/GooglyEye.h"
 #include "Renderer/ClipPlayer.h"
@@ -45,7 +46,7 @@ class EyeState {
 
    private:
     Hub75DMA* display;
-    ClipPlayer player{eyeRestClip};
+    ClipPlayer player{eyeNeutralClip};
     SensorData sensorData;
     GooglyEye googlyEye;
     EyeStateEnum prevState = EyeStateEnum::IDLE, currentState = EyeStateEnum::IDLE;

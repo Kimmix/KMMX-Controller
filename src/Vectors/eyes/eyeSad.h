@@ -47,4 +47,4 @@ static const int16_t PROGMEM eyeSadKey1[234] = {
        456,   384,   456,   384,   456,   384,
 };
 static const VectorKey eyeSadKeys[] = {{0, eyeNeutralPoints}, {31, eyeSadKey1}};
-static const VectorClip eyeSadVClip = {&eyeTopology, eyeSadKeys, 2, 32, 19};
+static const VectorClip eyeSadClip = {&eyeTopology, eyeSadKeys, 2, 32, 19};

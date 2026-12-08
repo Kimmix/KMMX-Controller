@@ -57,4 +57,4 @@ static const int16_t PROGMEM mouthShockKey1[300] = {
        723,   119,   723,   119,   723,   119,
 };
 static const VectorKey mouthShockKeys[] = {{0, mouthNeutralPoints}, {127, mouthShockKey1}};
-static const VectorClip mouthShockVClip = {&mouthTopology, mouthShockKeys, 2, 128, 86};
+static const VectorClip mouthShockClip = {&mouthTopology, mouthShockKeys, 2, 128, 86};

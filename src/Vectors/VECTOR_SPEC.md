@@ -1,11 +1,11 @@
 # Vector clip spec
 
 The format of the vector clip headers that KMMX-BitmapTool-vector writes from `art/Faces.vectorcraft`
-and the firmware rasterizes at runtime. It replaces the baked frame strips of `src/Bitmaps/BITMAP_SPEC.md`.
+and the firmware rasterizes at runtime. Regenerate them with `npm run build:firmware` in the tool.
 
-A clip keeps the same **pose timeline** as a bitmap clip: `frameCount` and `loopStart` are unchanged
-(`Faces.clips.json`), so `ClipPlayer`, `EyeState` and `MouthState` keep working in frame units. Instead of one
-bitmap per frame, the clip stores only its **key poses** at whole frame positions. The firmware interpolates
+A clip has a **pose timeline** in frames: `frameCount` and `loopStart` come from `Faces.clips.json`, and
+`ClipPlayer`, `EyeState` and `MouthState` move along it in frame units. The clip stores only its **key poses** at
+whole frame positions. The firmware interpolates
 the points linearly between neighbouring keys and rasterizes the result.
 
 ## Geometry
@@ -37,7 +37,7 @@ the points linearly between neighbouring keys and rasterizes the result.
 - Pose `p` between keys `a` and `b`: `t = (p - a.frame) / (b.frame - a.frame)`, every value `a + (b - a) * t`,
   kept as a float (not rounded back to 1/64 px) and handed to the rasterizer as is.
 - Without a `loop` artboard a clip has keys only at `0` and `frameCount - 1` (plus any `mid` keys), and `loopStart`
-  is timing metadata: the loop region is the last stretch of the plain morph, as with the bitmap strips.
+  is timing metadata: the loop region is the last stretch of the plain morph.
 
 ## Firmware types (`src/Renderer/VectorClip.h`)
 
@@ -57,17 +57,18 @@ struct VectorClip {
     const VectorTopology* topology;
     const VectorKey* keys;
     uint8_t keyCount;
-    uint16_t frameCount;          // same as the bitmap clip
-    uint16_t loopStart;           // same as the bitmap clip
+    uint16_t frameCount;          // from Faces.clips.json
+    uint16_t loopStart;           // from Faces.clips.json
 };
 ```
 
 ## Header files (generator output)
 
-Written under `src/Vectors/`, in `eyes/`, `mouth/` and `mouth/viseme/`, like the bitmap headers.
+Written under `src/Vectors/`, in `eyes/`, `mouth/` and `mouth/viseme/`. The firmware calls the type `Clip`
+(`using Clip = VectorClip` in `src/Renderer/Clip.h`) and includes everything through `src/Vectors/Vectors.h`.
 
 `eyes/eyeTopology.h` and `mouth/mouthTopology.h`, one per kind, with the topology and the Neutral pose as a
-one-key clip (what the player shows with no clip, replacing `eyeDefault` / `mouthDefault1`):
+one-key clip (what the player shows before any clip plays):
 
 ```cpp
 #pragma once
@@ -92,7 +93,7 @@ One header per clip, named after the clip (`eyeSmile.h`), including its kind's t
 
 static const int16_t PROGMEM eyeSmileKey1[234] = {/* ... */};
 static const VectorKey eyeSmileKeys[] = {{0, eyeNeutralPoints}, {127, eyeSmileKey1}};
-static const VectorClip eyeSmileVClip = {&eyeTopology, eyeSmileKeys, 2, 128, 102};
+static const VectorClip eyeSmileClip = {&eyeTopology, eyeSmileKeys, 2, 128, 102};
 ```
 
 With an `eye/Smile loop` artboard the same clip would have 3 keys: `{0, Neutral}`, `{102, Smile}`, `{127, Smile loop}`.
@@ -102,7 +103,6 @@ With an `eye/Smile loop` artboard the same clip would have 3 keys: `{0, Neutral}
   `"viseme/mouthAH.h"`.
 - Limits the types impose (the tool enforces them): at most 255 anchors per contour, 255 contours and 255 keys per
   clip, frame counts within `uint16_t`.
-- The `VClip` suffix keeps the names apart from the bitmap `<name>Clip` while both exist.
 - `eyes/eyeVectors.h` and `mouth/mouthVectors.h` include every clip header of their kind, so a new clip needs no
   hand edit.
 - Visemes (AH, EE, OH, OO, TH) keep equal `frameCount`, as today.
@@ -112,4 +112,4 @@ With an `eye/Smile loop` artboard the same clip would have 3 keys: `{0, Neutral}
 - [ ] Every value fits `int16_t` at 1/64 px.
 - [ ] Key 0 is at frame 0 and equals Neutral; the last key is at `frameCount - 1`; frames strictly increase.
 - [ ] Contour order and anchor counts match the kind's topology header.
-- [ ] Rasterizing the keys gives the same frames as the bitmap build at those frame indices (within anti-aliasing rounding).
+- [ ] `npm run verify:vector` in the tool passes (it also compares every frame with the tool's bitmap build).

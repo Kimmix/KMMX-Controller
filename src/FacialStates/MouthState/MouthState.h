@@ -2,7 +2,7 @@
 #include <atomic>
 #include <Adafruit_Sensor.h>
 #include "Devices/LEDMatrixDisplay/Hub75DMA.h"
-#include "Bitmaps/Bitmaps.h"
+#include "Vectors/Vectors.h"
 #include "Utils/Utils.h"
 #include "Renderer/Viseme.h"
 #include "Renderer/ClipPlayer.h"
@@ -44,7 +44,7 @@ class MouthState {
 
    private:
     Hub75DMA* display;
-    ClipPlayer player{mouthRestClip};
+    ClipPlayer player{mouthNeutralClip};
     SensorData sensorData;
     bool boopCompleted = false;
     MouthStateEnum prevState = MouthStateEnum::IDLE;

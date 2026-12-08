@@ -47,4 +47,4 @@ static const int16_t PROGMEM eyeGiggleKey1[234] = {
        483,   142,   483,   142,   483,   142,
 };
 static const VectorKey eyeGiggleKeys[] = {{0, eyeNeutralPoints}, {63, eyeGiggleKey1}};
-static const VectorClip eyeGiggleVClip = {&eyeTopology, eyeGiggleKeys, 2, 64, 48};
+static const VectorClip eyeGiggleClip = {&eyeTopology, eyeGiggleKeys, 2, 64, 48};

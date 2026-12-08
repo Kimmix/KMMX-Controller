@@ -40,11 +40,6 @@
 #define BLE_DEVICE_NAME "KMMX"
 #endif
 
-// 1: draw eye and mouth clips from vector key poses (src/Vectors), 0: from bitmap strips (src/Bitmaps).
-#ifndef VECTOR_FACE
-#define VECTOR_FACE 0
-#endif
-
 // ============================================================================
 // SECTION 3: Display Geometry and Configuration
 // ============================================================================

@@ -57,4 +57,4 @@ static const int16_t PROGMEM mouthOOKey1[300] = {
       1427,   371,  1427,   371,  1427,   371,
 };
 static const VectorKey mouthOOKeys[] = {{0, mouthNeutralPoints}, {127, mouthOOKey1}};
-static const VectorClip mouthOOVClip = {&mouthTopology, mouthOOKeys, 2, 128, 0};
+static const VectorClip mouthOOClip = {&mouthTopology, mouthOOKeys, 2, 128, 0};

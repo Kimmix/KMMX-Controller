@@ -46,8 +46,8 @@ void Hub75DMA::drawEye(const AnimFrame& frame) {
         drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
         return;
     }
-    lastEyeBitmap = frame.nearest();  // Track last drawn eye bitmap
-    drawBitmap(frame, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+    lastEyeBitmap = frame.bitmap;  // Track last drawn eye bitmap
+    drawBitmap(frame.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
 }
 
 void Hub75DMA::drawEye(const uint8_t* bitmapL, const uint8_t* bitmapR) {
@@ -63,27 +63,18 @@ void Hub75DMA::drawMouth(const AnimFrame& frame) {
         drawBitmap(bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
         return;
     }
-    lastMouthBitmap = frame.nearest();  // Track last drawn mouth bitmap
-    drawBitmap(frame, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
+    lastMouthBitmap = frame.bitmap;  // Track last drawn mouth bitmap
+    drawBitmap(frame.bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
 }
 
 void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY) {
-    drawBitmap(AnimFrame(bitmap), imageWidth, imageHeight, offsetX, offsetY);
-}
-
-void Hub75DMA::drawBitmap(const AnimFrame& frame, int imageWidth, int imageHeight, int offsetX, int offsetY) {
-    if (!ready || frame.a == nullptr) return;
+    if (!ready || bitmap == nullptr) return;
     const int mirrorBaseX = -offsetX + panelWidth;
     const int screenWidth = panelWidth * 2;
-    // Blend only when the frame holds two different bitmaps; otherwise read one bitmap as before.
-    const bool blend = frame.mix != 0 && frame.b != nullptr && frame.b != frame.a;
-    const uint16_t mixB = frame.mix;
-    const uint16_t mixA = 255 - mixB;
 
     for (int i = 0; i < imageHeight; i++) {
         const int row = offsetY + i;
-        const uint8_t* rowPtr = frame.a + i * imageWidth;
-        const uint8_t* rowPtrB = blend ? frame.b + i * imageWidth : rowPtr;
+        const uint8_t* rowPtr = bitmap + i * imageWidth;
 
         // Apply glitch effects (combined getter for efficiency)
         int rowShift, verticalJitter;
@@ -93,11 +84,7 @@ void Hub75DMA::drawBitmap(const AnimFrame& frame, int imageWidth, int imageHeigh
         if (adjustedRow < 0 || adjustedRow >= panelHeight) continue;
 
         for (int j = 0; j < imageWidth; j++) {
-            uint8_t pixel = pgm_read_byte(rowPtr + j);
-            if (blend) {
-                // Blend before the brightness floor so an edge fades smoothly between the two frames.
-                pixel = (pixel * mixA + pgm_read_byte(rowPtrB + j) * mixB + 127) / 255;
-            }
+            const uint8_t pixel = pgm_read_byte(rowPtr + j);
             if (pixel <= minimumPixelBrightness) continue;
 
             uint8_t r, g, b;

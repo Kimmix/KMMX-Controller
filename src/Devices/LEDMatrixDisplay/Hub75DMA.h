@@ -4,6 +4,7 @@
 #include "config.h"
 #include "Bitmaps/Bitmaps.h"
 #include "ColorEffects.h"
+#include "Renderer/Clip.h"
 #include "Renderer/VectorRasterizer.h"
 
 class Hub75DMA {
@@ -310,7 +311,7 @@ class Hub75DMA {
     void drawFullscreen(const uint8_t* bitmap);
 
     /**
-     * @brief Draws an eye frame (a bitmap, or two neighbouring frames blended).
+     * @brief Draws an eye frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
     void drawEye(const AnimFrame& frame);
@@ -337,7 +338,7 @@ class Hub75DMA {
     void drawNose(const uint8_t* bitmap);
 
     /**
-     * @brief Draws a mouth frame (a bitmap, or two neighbouring frames blended).
+     * @brief Draws a mouth frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
     void drawMouth(const AnimFrame& frame);
@@ -355,7 +356,7 @@ class Hub75DMA {
     const uint8_t* getLastMouthBitmap() const { return lastMouthBitmap; }
 
     /**
-     * @brief Draws a bitmap at specified coordinates.
+     * @brief Draws a bitmap at specified coordinates, mirrored onto the second panel.
      * @param bitmap Bitmap array
      * @param imageWidth Width of the bitmap
      * @param imageHeight Height of the bitmap
@@ -364,16 +365,6 @@ class Hub75DMA {
      */
     void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY);
 
-    /**
-     * @brief Draws a frame at specified coordinates, mirrored onto the second panel.
-     * When the frame holds two bitmaps they are blended per pixel by frame.mix.
-     * @param frame Frame to draw
-     * @param imageWidth Width of the bitmap
-     * @param imageHeight Height of the bitmap
-     * @param offsetX X offset
-     * @param offsetY Y offset
-     */
-    void drawBitmap(const AnimFrame& frame, int imageWidth, int imageHeight, int offsetX, int offsetY);
 
     /**
      * @brief Draws left and right bitmaps at specified coordinates.

@@ -28,11 +28,11 @@ struct Motion {
  *   exit()   return to neutral; atNeutral() once there
  *   glide() move to any pose and hold it, optionally after a delay (idle glances, blink, sleep, breathing)
  *   steer() follow a target pose at a limited speed, then keep entering (boop)
- * update() returns the two neighbouring frames and a blend weight to draw.
+ * update() returns the clip and pose to draw.
  */
 class ClipPlayer {
 public:
-    // rest: the one-frame neutral clip shown before any clip plays (eyeRestClip, mouthRestClip).
+    // rest: the one-key neutral clip shown before any clip plays (eyeNeutralClip, mouthNeutralClip).
     explicit ClipPlayer(const Clip& rest) : rest(&rest) {}
 
     void play(const Clip& clip, const Motion& motion);
@@ -77,5 +77,5 @@ private:
     void startMove(Phase next, float target, unsigned long ms, Curve curve, unsigned long delayMs = 0);
     void setClip(const Clip& next);
     void nextSwing();
-    AnimFrame frame() const { return clip ? clip->at(currentPose) : rest->at(0); }
+    AnimFrame frame() const { return clip ? AnimFrame(*clip, currentPose) : AnimFrame(*rest, 0); }
 };

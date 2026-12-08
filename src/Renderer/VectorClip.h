@@ -3,7 +3,7 @@
 
 /**
  * Vector clips, emitted by KMMX-BitmapTool-vector (see src/Vectors/VECTOR_SPEC.md).
- * A clip keeps the bitmap clip's frame timeline (frameCount, loopStart) but stores only its key poses;
+ * A clip has a frame timeline (frameCount, loopStart) but stores only its key poses;
  * VectorRasterizer interpolates the points between keys and fills the shape.
  */
 
