@@ -206,14 +206,16 @@ void EyeState::setSensorData(const SensorData& data) {
 }
 
 void EyeState::setBoopCompleted(bool completed) {
-    if (completed && !boopCompleted) motion.wobble(1);  // the boop itself: a full jelly wobble
     boopCompleted = completed;
     stateStartTime = millis();
     customResetDuration = 0;
 }
 
+void EyeState::wobble() {
+    motion.wobble(1);
+}
+
 void EyeState::releaseBoop(unsigned long durationMs) {
-    motion.wobble(0.6f);  // letting go: a smaller one as the eyes spring back apart
     boopCompleted = false;
     player.loop();
     stateStartTime = millis();

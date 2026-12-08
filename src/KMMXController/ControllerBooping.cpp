@@ -20,6 +20,7 @@ void KMMXController::handleBoop() {
         case BoopEvent::COMPLETED:
             fxState.setFlyingSpeed(result.speed);
             fxState.setState(FXStateEnum::Heart);
+            eyeState.wobble();  // with the heart, at a fixed strength (the boop's speed only sets the heart's)
             setStateIfDifferent(eyeState, EyeStateEnum::BOOP, 0);
             setStateIfDifferent(mouthState, MouthStateEnum::BOOP, 0);
             eyeState.setBoopCompleted(true);

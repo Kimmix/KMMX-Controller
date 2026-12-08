@@ -33,7 +33,7 @@ constexpr float squashDeadband = 0.4f;     // m/s^2 of sensor noise to ignore
 constexpr float maxSquash = 0.12f;
 constexpr float squashBaselineSec = 0.35f; // how quickly "normal" acceleration adapts (gravity, slow moves)
 
-// Boop: the eyes drift together toward the snout as a hand closes in, then wobble like jelly after the boop.
+// Boop: the eyes drift together toward the snout as a hand closes in, then wobble like jelly when the heart flies.
 constexpr float approachPx = 3.0f;         // inward shift with the hand at the closest boop distance
 constexpr float approachSec = 0.06f;       // following a closing hand
 constexpr float approachReturnSec = 0.18f; // drifting back apart
