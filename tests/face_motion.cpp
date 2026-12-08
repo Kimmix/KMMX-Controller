@@ -108,7 +108,34 @@ int main() {
         assert(first > wobbleAmount * 0.7f && first <= maxWobble);  // squashes first, by about wobbleAmount
         assert(swings >= 8);                                          // still jiggling through the first second
         now = run(motion, SensorData{}, false, now, 3000);
-        assert(std::fabs(motion.jelly()) < 0.005f);
+        assert(motion.jelly() == 0);  // settles to exactly still
+    }
+
+    // A delayed kick waits, then wobbles like an immediate one.
+    {
+        Jelly now, later;
+        now.update(0);
+        later.update(0);
+        now.kick(1, 0);
+        later.kick(1, 0, 60);
+        unsigned long t = 0;
+        float nowPeak = 0, laterPeak = 0;
+        for (; t < 56; t += 8) {
+            now.update(t);
+            later.update(t);
+            nowPeak = std::fmax(nowPeak, now.amount());
+            assert(later.amount() == 0);
+        }
+        for (; t < 400; t += 8) {
+            now.update(t);
+            later.update(t);
+            nowPeak = std::fmax(nowPeak, now.amount());
+            laterPeak = std::fmax(laterPeak, later.amount());
+        }
+        assert(laterPeak > 0.08f && std::fabs(laterPeak - nowPeak) < 0.01f);
+        FacePose pose;
+        later.apply(pose);
+        assert(pose.scaleY == 1 - later.amount());
     }
 
     // On a pose: bitmaps untouched; clip poses move and scale about the pivot.

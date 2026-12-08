@@ -41,7 +41,32 @@ constexpr float wobbleHz = 6.0f;
 constexpr float wobbleDamping = 0.08f;     // share of critical damping: low = jiggles for longer (~1.5 s)
 constexpr float wobbleAmount = 0.12f;      // first swing of a full-strength wobble, as a share of the height
 constexpr float maxWobble = 0.2f;
+// The mouth wobbles with the eyes, a little smaller and a beat later, so the face reads as jelly, not one sheet.
+constexpr float mouthWobble = 0.75f;
+constexpr uint16_t mouthWobbleDelayMs = 60;
 }  // namespace FaceMotionConfig
+
+/**
+ * A jelly wobble: a lightly damped spring that squashes and stretches a shape after a kick, for about 1.5 s.
+ * The eyes have one inside FaceMotion; the mouth has its own.
+ */
+class Jelly {
+public:
+    // Starts (or adds to) a wobble; 1 = full strength. delayMs: start this much later.
+    void kick(float strength, unsigned long now, uint16_t delayMs = 0);
+    // Once per frame.
+    void update(unsigned long now);
+    // + = shorter and wider; exactly 0 once settled, so a still shape stays cached.
+    float amount() const { return value; }
+    // Squashes or stretches the pose about its pivot by the current amount.
+    void apply(FacePose& pose) const;
+
+private:
+    float value = 0, speed = 0;
+    float pending = 0;  // strength of a kick still waiting for its delay
+    unsigned long pendingAt = 0, last = 0;
+    bool started = false;
+};
 
 /**
  * Whole-shape movement layered on the eye clips, so the face looks alive between expressions: gaze that
@@ -68,7 +93,7 @@ public:
     float lift() const;      // share of height, + = taller (looking up)
     float squash() const { return squashAmount; }  // + = shorter and wider
     float approach() const { return approachNow * FaceMotionConfig::approachPx; }  // pixels inward, toward the snout
-    float jelly() const { return wobbleNow; }       // + = shorter and wider
+    float jelly() const { return wobbling.amount(); }  // + = shorter and wider
 
 private:
     float pivotX, pivotY;
@@ -86,7 +111,7 @@ private:
     float squashAmount = 0, squashSpeed = 0;
 
     float approachTarget = 0, approachNow = 0;
-    float wobbleNow = 0, wobbleSpeed = 0;
+    Jelly wobbling;
 
     uint32_t next();
     float uniform(float lo, float hi) { return lo + (hi - lo) * (next() >> 8) / 16777216.0f; }

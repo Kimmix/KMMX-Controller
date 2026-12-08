@@ -6,6 +6,7 @@
 #include "Utils/Utils.h"
 #include "Renderer/Viseme.h"
 #include "Renderer/ClipPlayer.h"
+#include "Renderer/FaceMotion.h"
 #include "Types/SensorData.h"
 
 enum class MouthStateEnum { IDLE,
@@ -40,11 +41,14 @@ class MouthState {
     void setSensorData(const SensorData& data);
     void setBoopCompleted(bool completed);
     void releaseBoop(unsigned long durationMs);
+    // A jelly wobble with the eyes' (on a boop, with the heart): smaller and a beat later.
+    void wobble();
     void setSlowAnimation(bool slow);
 
    private:
     Hub75DMA* display;
     ClipPlayer player{mouthNeutralClip};
+    Jelly jelly;
     SensorData sensorData;
     bool boopCompleted = false;
     MouthStateEnum prevState = MouthStateEnum::IDLE;
@@ -68,6 +72,7 @@ class MouthState {
     void breathe();
     void startBreath(uint16_t restMs);
     void angryBoop();
+    void draw(FacePose pose);
     void talk();
 
     TaskHandle_t visemeTaskHandle = NULL;

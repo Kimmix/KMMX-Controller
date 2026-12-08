@@ -70,7 +70,22 @@ void MouthState::startMic() {
     if (viseme.initMic()) startVisemeTask();
 }
 
+void MouthState::draw(FacePose pose) {
+    if (pose.shape && jelly.amount() != 0) {
+        // Stretch about the seam, where this half meets its mirror, so the two halves never pull apart
+        pose.pivotX = mouthWidth;
+        pose.pivotY = mouthHeight / 2.0f;
+        jelly.apply(pose);
+    }
+    display->drawMouth(pose);
+}
+
+void MouthState::wobble() {
+    jelly.kick(FaceMotionConfig::mouthWobble, millis(), FaceMotionConfig::mouthWobbleDelayMs);
+}
+
 void MouthState::update() {
+    jelly.update(millis());
     if (customResetDuration > 0 && millis() - stateStartTime >= customResetDuration) {
         customResetDuration = 0;
         setState(prevState, false, 0);
@@ -85,7 +100,7 @@ void MouthState::update() {
             if (boopCompleted) {
                 player.hold(Viseme::clip(Viseme::OH), Viseme::clip(Viseme::OH).last());
             } else if (inBoopRange(sensorData.proximity)) {
-                display->drawMouth(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * Viseme::clip(Viseme::OH).last()));
+                draw(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * Viseme::clip(Viseme::OH).last()));
                 return;
             }
             break;
@@ -98,7 +113,7 @@ void MouthState::update() {
         default:
             break;
     }
-    display->drawMouth(player.update());
+    draw(player.update());
 }
 
 void MouthState::setState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs) {
