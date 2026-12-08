@@ -117,6 +117,13 @@ static void geometry() {
         for (int i = 0; i < 4; ++i) assert(std::abs(out[i * 4 + (3 - i)] - 128) <= 1);
         assert(out[0] == 255 && out[15] == 0);
     }
+    {  // coverage rounds to nearest: half a pixel is 128, not 127
+        Shape s;
+        s.polygon({{0.5f, 0}, {2, 0}, {2, 1}, {0.5f, 1}});
+        uint8_t out[3];
+        assert(raster.render(s.done(), 0, out, 3, 1));
+        assert(out[0] == 128 && out[1] == 255 && out[2] == 0);
+    }
     {  // an empty clip or an oversized canvas leaves the output alone
         uint8_t out[4] = {7, 7, 7, 7};
         VectorClip empty = {};

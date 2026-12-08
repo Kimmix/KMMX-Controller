@@ -2,12 +2,34 @@
 #include <math.h>
 #include <string.h>
 
-bool VectorRasterizer::render(const VectorClip& clip, float pose, uint8_t* out, int w, int h) {
+// The rasterizer runs every frame on the render task: keep it in IRAM so it doesn't wait on flash cache misses.
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define RASTER_HOT IRAM_ATTR
+#else
+#define RASTER_HOT
+#endif
+
+// 1 / x for x > 0, without a division: the ESP32-S3 has no hardware divide, and the software one runs from
+// flash. A bit-trick estimate refined by three Newton steps is good to ~1e-7, far below what 8-bit coverage shows.
+static inline float recip(float x) {
+    union { float f; uint32_t i; } u = {x};
+    u.i = 0x7EF311C7u - u.i;
+    float r = u.f;
+    r = r * (2 - x * r);
+    r = r * (2 - x * r);
+    r = r * (2 - x * r);
+    return r;
+}
+
+RASTER_HOT bool VectorRasterizer::render(const VectorClip& clip, float pose, uint8_t* out, int w, int h) {
     if (clip.topology == nullptr || clip.keys == nullptr || clip.keyCount == 0) return false;
     if (w <= 0 || h <= 0 || w > maxWidth || h > maxHeight) return false;
+    const VectorTopology& topology = *clip.topology;
+    if (topology.anchorCount > maxAnchors) return false;
     width = w;
     height = h;
-    memset(cells, 0, sizeof(float) * stride * height);
+    memset(cells, 0, sizeof(int32_t) * stride * height);
 
     // The two keys around the pose and how far between them it is.
     const VectorKey* a = &clip.keys[0];
@@ -22,78 +44,93 @@ bool VectorRasterizer::render(const VectorClip& clip, float pose, uint8_t* out, 
     else if (pose >= b->frame) a = b;
     else t = (pose - a->frame) / float(b->frame - a->frame);
 
+    // Interpolate every value once, in pixels (each anchor is read by two segments).
     const float scale = 1.0f / vectorUnitsPerPixel;
     const int16_t* pa = a->points;
     const int16_t* pb = b->points;
-    const bool blend = a != b && t > 0;
-    auto value = [&](int i) {
-        const float va = pa[i];
-        return (blend ? va + (pb[i] - va) * t : va) * scale;
-    };
+    const int count = topology.anchorCount * 6;
+    if (a != b && t > 0) {
+        const float ta = (1 - t) * scale, tb = t * scale;
+        for (int i = 0; i < count; ++i) points[i] = pa[i] * ta + pb[i] * tb;
+    } else {
+        for (int i = 0; i < count; ++i) points[i] = pa[i] * scale;
+    }
 
-    const VectorTopology& topology = *clip.topology;
-    int base = 0;
+    const float* anchor = points;
     for (uint8_t c = 0; c < topology.contourCount; ++c) {
         const int n = topology.contourSizes[c];
         for (int i = 0; i < n; ++i) {
-            const int from = (base + i) * 6;
-            const int to = (base + (i + 1) % n) * 6;
-            const float x0 = value(from), y0 = value(from + 1);
-            const float x1 = value(from + 4), y1 = value(from + 5);  // outgoing handle
-            const float x2 = value(to + 2), y2 = value(to + 3);      // incoming handle
-            const float x3 = value(to), y3 = value(to + 1);
-            if (x1 == x0 && y1 == y0 && x2 == x3 && y2 == y3) line(x0, y0, x3, y3);
-            else cubic(x0, y0, x1, y1, x2, y2, x3, y3);
+            const float* p = anchor + i * 6;
+            const float* q = anchor + (i + 1 == n ? 0 : (i + 1) * 6);
+            // p: anchor, p[4..5]: its outgoing handle; q[2..3]: the next anchor's incoming handle
+            if (p[4] == p[0] && p[5] == p[1] && q[2] == q[0] && q[3] == q[1]) line(p[0], p[1], q[0], q[1]);
+            else cubic(p[0], p[1], p[4], p[5], q[2], q[3], q[0], q[1]);
         }
-        base += n;
+        anchor += n * 6;
     }
 
-    for (int y = 0; y < height; ++y) {
-        const float* row = cells + y * stride;
-        uint8_t* dst = out + y * width;
-        float sum = 0;
-        for (int x = 0; x < width; ++x) {
+    // Sizes in locals: writes through the uint8_t output may alias any member, which would force reloads.
+    const int rows = height, columns = width;
+    for (int y = 0; y < rows; ++y) {
+        const int32_t* row = cells + y * stride;
+        uint8_t* dst = out + y * columns;
+        int32_t sum = 0;
+        for (int x = 0; x < columns; ++x) {
             sum += row[x];
-            float coverage = fabsf(sum);
-            if (coverage > 1) coverage = 1;
-            dst[x] = uint8_t(coverage * 255 + 0.5f);
+            const int32_t coverage = ((sum < 0 ? -sum : sum) + 128) >> 8;
+            dst[x] = coverage > 255 ? 255 : uint8_t(coverage);
         }
     }
     return true;
 }
 
-void VectorRasterizer::cubic(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {
+RASTER_HOT void VectorRasterizer::cubic(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {
     // Wang's formula: segments needed to keep a flattened cubic within `flatness` of the curve.
     const float ddx = fmaxf(fabsf(x0 - 2 * x1 + x2), fabsf(x1 - 2 * x2 + x3));
     const float ddy = fmaxf(fabsf(y0 - 2 * y1 + y2), fabsf(y1 - 2 * y2 + y3));
-    int segments = int(ceilf(sqrtf(0.75f * sqrtf(ddx * ddx + ddy * ddy) / flatness)));
+    int segments = int(ceilf(sqrtf(0.75f / flatness * sqrtf(ddx * ddx + ddy * ddy))));
     if (segments < 1) segments = 1;
     if (segments > 32) segments = 32;
 
+    // Forward differences: the curve stepped in equal parameter steps with additions only.
+    const float s = 1.0f / segments, s2 = s * s, s3 = s2 * s;
+    const float ax = -x0 + 3 * (x1 - x2) + x3, ay = -y0 + 3 * (y1 - y2) + y3;
+    const float bx = 3 * (x0 - 2 * x1 + x2), by = 3 * (y0 - 2 * y1 + y2);
+    const float cx = 3 * (x1 - x0), cy = 3 * (y1 - y0);
+    float dx = ax * s3 + bx * s2 + cx * s, dy = ay * s3 + by * s2 + cy * s;
+    float ddx2 = 6 * ax * s3 + 2 * bx * s2, ddy2 = 6 * ay * s3 + 2 * by * s2;
+    const float dddx = 6 * ax * s3, dddy = 6 * ay * s3;
+
     float px = x0, py = y0;
-    for (int i = 1; i <= segments; ++i) {
-        const float t = float(i) / segments, u = 1 - t;
-        const float b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
-        const float x = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3;
-        const float y = b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3;
+    for (int i = 1; i < segments; ++i) {
+        const float x = px + dx, y = py + dy;
         line(px, py, x, y);
         px = x;
         py = y;
+        dx += ddx2;
+        dy += ddy2;
+        ddx2 += dddx;
+        ddy2 += dddy;
     }
+    line(px, py, x3, y3);  // end exactly on the anchor, whatever the rounding
 }
 
-void VectorRasterizer::line(float x0, float y0, float x1, float y1) {
+RASTER_HOT void VectorRasterizer::line(float x0, float y0, float x1, float y1) {
     if (y0 == y1) return;
     // Split where the line crosses the left or right edge, so each part lies on one side and clamping
     // x to the canvas below is exact (a part off the left edge becomes a vertical line at x = 0).
-    const float edges[2] = {0, float(width)};
-    for (const float edge : edges) {
-        if ((x0 < edge && x1 > edge) || (x0 > edge && x1 < edge)) {
-            const float ym = y0 + (y1 - y0) * (edge - x0) / (x1 - x0);
-            line(x0, y0, edge, ym);
-            line(edge, ym, x1, y1);
-            return;
-        }
+    const float right = float(width);
+    if ((x0 < 0 && x1 > 0) || (x0 > 0 && x1 < 0)) {
+        const float ym = y0 + (y1 - y0) * (0 - x0) / (x1 - x0);
+        line(x0, y0, 0, ym);
+        line(0, ym, x1, y1);
+        return;
+    }
+    if ((x0 < right && x1 > right) || (x0 > right && x1 < right)) {
+        const float ym = y0 + (y1 - y0) * (right - x0) / (x1 - x0);
+        line(x0, y0, right, ym);
+        line(right, ym, x1, y1);
+        return;
     }
 
     float dir = 1;
@@ -103,58 +140,79 @@ void VectorRasterizer::line(float x0, float y0, float x1, float y1) {
         dir = -1;
     }
     if (y1 <= 0 || y0 >= height) return;
-    const float dxdy = (x1 - x0) / (y1 - y0);
+    const float run = x1 - x0, rise = y1 - y0;  // rise > 0
+    const float dxdy = run * recip(rise);
     if (y0 < 0) {
         x0 -= y0 * dxdy;
         y0 = 0;
     }
     if (y1 > height) y1 = float(height);
 
-    const float right = float(width);
+    // A part off the canvas is vertical at its edge; otherwise the line crosses |dxdy| px per row.
+    const bool outside = (x0 <= 0 && x1 <= 0) || (x0 >= right && x1 >= right);
+    const float rowsPerPx = (outside || run == 0) ? 0 : rise * recip(fabsf(run));
     float x = x0;
     for (int y = int(y0); y < height && y < y1; ++y) {
         const float top = y > y0 ? float(y) : y0;
         const float bottom = y + 1 < y1 ? float(y + 1) : y1;
         const float dy = bottom - top;
         const float next = x + dxdy * dy;
-        const float xa = x < 0 ? 0 : (x > right ? right : x);
-        const float xb = next < 0 ? 0 : (next > right ? right : next);
-        span(y, xa, xb, dy * dir);
+        if (outside) {
+            cells[y * stride + (x0 <= 0 ? 0 : width)] += int32_t(dy * dir * coverageUnit);
+        } else {
+            // 1 / (px crossed in this row), used only when the piece spans several pixels
+            span(y, x, next, dy * dir * coverageUnit, dy == 1 ? rowsPerPx : rowsPerPx * recip(dy));
+        }
         x = next;
     }
 }
 
-// Adds the signed area of one line piece within a pixel row: xa..xb inside 0..width, d its signed height.
-void VectorRasterizer::span(int y, float xa, float xb, float d) {
-    float* row = cells + y * stride;
+// Adds the signed area of one line piece within a pixel row: xa..xb inside 0..width, d its signed height
+// in coverage units, slope 1 / |xb - xa|. The last cell takes the rounding remainder, so the row's pieces
+// add up to exactly int32_t(d) and every row sums back to zero past the shape.
+RASTER_HOT __attribute__((always_inline)) inline void VectorRasterizer::span(int y, float xa, float xb, float d, float slope) {
+    int32_t* row = cells + y * stride;
+    const int32_t total = int32_t(d);
+    if (xa < 0) xa = 0;
+    if (xb < 0) xb = 0;
+    if (xa > width) xa = float(width);
+    if (xb > width) xb = float(width);
     const float lo = xa < xb ? xa : xb;
     const float hi = xa < xb ? xb : xa;
     const int loCell = int(lo);
-    const int hiCell = int(ceilf(hi));
+    int hiCell = int(hi);  // ceil, hi >= 0
+    if (float(hiCell) < hi) ++hiCell;
 
     if (hiCell <= loCell + 1) {
         // Within one pixel: the part right of the piece's mid x goes to the next pixel.
         const float mid = 0.5f * (xa + xb) - loCell;
-        row[loCell] += d - d * mid;
-        row[loCell + 1] += d * mid;
+        const int32_t right = int32_t(d * mid);
+        row[loCell] += total - right;
+        row[loCell + 1] += right;
         return;
     }
 
-    // Across several pixels: the area under the piece, pixel by pixel.
-    const float slope = 1 / (hi - lo);
+    // Across several pixels: the area under the piece, pixel by pixel. The pieces sum to d exactly.
     const float loFrac = lo - loCell;
     const float first = 0.5f * slope * (1 - loFrac) * (1 - loFrac);
     const float hiFrac = hi - hiCell + 1;
     const float last = 0.5f * slope * hiFrac * hiFrac;
-    row[loCell] += d * first;
+    int32_t used = int32_t(d * first);
+    row[loCell] += used;
     if (hiCell == loCell + 2) {
-        row[loCell + 1] += d * (1 - first - last);
+        const int32_t middle = int32_t(d * (1 - first - last));
+        row[loCell + 1] += middle;
+        used += middle;
     } else {
         const float second = slope * (1.5f - loFrac);
-        row[loCell + 1] += d * (second - first);
-        for (int x = loCell + 2; x < hiCell - 1; ++x) row[x] += d * slope;
+        const int32_t near = int32_t(d * (second - first));
+        row[loCell + 1] += near;
+        const int32_t step = int32_t(d * slope);
+        for (int x = loCell + 2; x < hiCell - 1; ++x) row[x] += step;
         const float beforeLast = second + (hiCell - loCell - 3) * slope;
-        row[hiCell - 1] += d * (1 - beforeLast - last);
+        const int32_t far = int32_t(d * (1 - beforeLast - last));
+        row[hiCell - 1] += far;
+        used += near + step * (hiCell - loCell - 3) + far;
     }
-    row[hiCell] += d * last;
+    row[hiCell] += total - used;
 }

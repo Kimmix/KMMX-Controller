@@ -15,10 +15,12 @@ class VectorRasterizer {
 public:
     static constexpr int maxWidth = 64;
     static constexpr int maxHeight = 32;
+    static constexpr int maxAnchors = 128;  // per clip, all contours together
 
     /**
      * Fills `out` (width * height bytes) with the clip's shape at `pose`, in frame units, clamped to the clip.
-     * Returns false and leaves `out` untouched for an empty clip or a canvas over maxWidth x maxHeight.
+     * Returns false and leaves `out` untouched for an empty clip, more than maxAnchors anchors, or a canvas
+     * over maxWidth x maxHeight.
      */
     bool render(const VectorClip& clip, float pose, uint8_t* out, int width, int height);
 
@@ -26,11 +28,14 @@ private:
     static constexpr int stride = maxWidth + 2;    // a line at the right edge writes up to two cells past it
     static constexpr float flatness = 0.02f;       // px a flattened curve may stray from the true curve
 
-    float cells[stride * maxHeight];
+    // Signed area per pixel, full coverage = coverageUnit; integers keep the per-pixel pass single-cycle.
+    static constexpr float coverageUnit = 65280.0f;  // 255 << 8, so a pixel is (|sum| + 128) >> 8
+    int32_t cells[stride * maxHeight];
+    float points[maxAnchors * 6];  // the pose's interpolated anchors, in pixels
     int width = 0;
     int height = 0;
 
     void line(float x0, float y0, float x1, float y1);
-    void span(int row, float xa, float xb, float d);
+    void span(int row, float xa, float xb, float d, float slope);
     void cubic(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3);
 };
