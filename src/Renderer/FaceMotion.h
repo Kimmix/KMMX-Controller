@@ -60,6 +60,8 @@ constexpr float wobbleJitter = 0.15f;      // +-15% on strength and jiggle speed
 // The mouth wobbles with the eyes, a little smaller and a beat later, so the face reads as jelly, not one sheet.
 constexpr float mouthWobble = 0.75f;
 constexpr uint16_t mouthWobbleDelayMs = 60;
+constexpr float noseWobble = 0.75f;               // the nose, between the eyes and mouth in timing
+constexpr uint16_t noseWobbleDelayMs = 30;
 }  // namespace FaceMotionConfig
 
 // Where the eyes have drifted to at this time, in pixels (+x = toward the canvas's right, +y = down).

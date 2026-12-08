@@ -12,7 +12,7 @@ the points linearly between neighbouring keys and rasterizes the result.
 
 | Rule | Detail |
 |---|---|
-| Canvas | Eye **32×18**, mouth **50×14** pixels, origin top-left, y down. Left-panel feature only; the firmware mirrors it. |
+| Canvas | Eye **32×18**, mouth **50×14**, nose **8×5** pixels, origin top-left, y down. Left-panel feature only; the firmware mirrors it. |
 | Shapes | Closed, filled cubic Bézier contours. Fill rule **non-zero**. White on black, no strokes. |
 | Topology | Every pose of a kind (eye, mouth) has the same contours, in the same order, with the same anchor counts: the Neutral pose's. The tool already enforces this. |
 | Contour order | Shapes sorted by name (e.g. `Cheek`, `Eye`), then sub-path order within the shape. Fixed per kind, the same in every header. |
@@ -69,10 +69,10 @@ struct VectorClip {
 
 ## Header files (generator output)
 
-Written under `src/Vectors/`, in `eyes/`, `mouth/` and `mouth/viseme/`. The firmware calls the type `Clip`
+Written under `src/Vectors/`, in `eyes/`, `mouth/`, `mouth/viseme/` and `nose/`. The firmware calls the type `Clip`
 (`using Clip = VectorClip` in `src/Renderer/Clip.h`) and includes everything through `src/Vectors/Vectors.h`.
 
-`eyes/eyeTopology.h` and `mouth/mouthTopology.h`, one per kind, with the topology and the Neutral pose as a
+`eyes/eyeTopology.h`, `mouth/mouthTopology.h` and `nose/noseTopology.h`, one per kind, with the topology and the Neutral pose as a
 one-key clip (what the player shows before any clip plays):
 
 ```cpp
@@ -108,7 +108,7 @@ With an `eye/Smile loop` artboard the same clip would have 3 keys: `{0, Neutral}
   `"viseme/mouthAH.h"`.
 - Limits the types impose (the tool enforces them): at most 255 anchors per contour, 255 contours and 255 keys per
   clip, frame counts within `uint16_t`.
-- `eyes/eyeVectors.h` and `mouth/mouthVectors.h` include every clip header of their kind, so a new clip needs no
+- `eyes/eyeVectors.h`, `mouth/mouthVectors.h` and `nose/noseVectors.h` include every clip header of their kind, so a new clip needs no
   hand edit.
 - Visemes (AH, EE, OH, OO, TH) keep equal `frameCount`, as today.
 

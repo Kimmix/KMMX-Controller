@@ -61,7 +61,7 @@ void KMMXController::renderTask(void* parameter) {
         if (ctrl->slotMachine.isEnabled()) {
             ctrl->slotMachine.render();
         } else {
-            ctrl->display.drawNose(noseNew);
+            ctrl->noseState.update();
             ctrl->mouthState.update();
             ctrl->eyeState.update();
             ctrl->fxState.update();

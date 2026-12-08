@@ -234,6 +234,7 @@ void KMMXController::drawOLEDFaceMirror() {
     // Get last rendered bitmaps from display (automatically tracked)
     const uint8_t* eyeBitmap = display.getLastEyeBitmap();
     const uint8_t* mouthBitmap = display.getLastMouthBitmap();
+    const uint8_t* noseBitmap = display.getLastNoseBitmap();
 
     // Draw eye
     if (eyeBitmap) {
@@ -241,7 +242,9 @@ void KMMXController::drawOLEDFaceMirror() {
     }
 
     // Draw nose
-    oledDisplay.drawBitmap(FACE_NOSE_X, FACE_NOSE_Y, noseNew, noseWidth, noseHeight);
+    if (noseBitmap) {
+        oledDisplay.drawBitmap(FACE_NOSE_X, FACE_NOSE_Y, noseBitmap, noseWidth, noseHeight);
+    }
 
     // Draw mouth
     if (mouthBitmap) {

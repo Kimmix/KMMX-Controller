@@ -22,6 +22,7 @@ class Hub75DMA {
     // Last rendered bitmaps for OLED mirroring
     const uint8_t* lastEyeBitmap = nullptr;
     const uint8_t* lastMouthBitmap = nullptr;
+    const uint8_t* lastNoseBitmap = nullptr;
 
     // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
     // just finished as its last bitmap, so the OLED mirror (other core) reads a finished buffer: the render
@@ -36,11 +37,13 @@ class Hub75DMA {
     uint8_t eyeBuffers[2][eyeWidth * eyeHeight];
     uint8_t rightEyeBuffers[2][eyeWidth * eyeHeight];
     uint8_t mouthBuffers[2][mouthWidth * mouthHeight];
+    uint8_t noseBuffers[2][noseWidth * noseHeight];
     VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
     // The right eye is the left one mirrored; it is rasterized on its own only when the eyes look sideways,
     // since both must move the same way on screen while the mirror would move them apart.
     VectorTarget rightEyeTarget = {{rightEyeBuffers[0], rightEyeBuffers[1]}};
     VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
+    VectorTarget noseTarget = {{noseBuffers[0], noseBuffers[1]}};
 
     // Rasterizes a vector pose (or reuses the published buffer if the pose hasn't changed); null on failure.
     const uint8_t* rasterize(const FacePose& frame, VectorTarget& target, int width, int height);
@@ -323,10 +326,10 @@ class Hub75DMA {
     void drawEyePupil(const uint8_t* bitmap, int x, int y);
 
     /**
-     * @brief Draws a nose bitmap.
-     * @param bitmap Bitmap array
+     * @brief Draws a nose frame: a clip pose (rasterized), or a bitmap.
+     * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawNose(const uint8_t* bitmap);
+    void drawNose(const FacePose& frame);
 
     /**
      * @brief Draws a mouth frame: a clip pose (rasterized), or a bitmap.
@@ -345,6 +348,12 @@ class Hub75DMA {
      * @return Pointer to the last mouth bitmap, or nullptr if none drawn yet
      */
     const uint8_t* getLastMouthBitmap() const { return lastMouthBitmap; }
+
+    /**
+     * @brief Gets the last drawn nose bitmap pointer.
+     * @return Pointer to the last nose bitmap, or nullptr if none drawn yet
+     */
+    const uint8_t* getLastNoseBitmap() const { return lastNoseBitmap; }
 
     /**
      * @brief Draws a bitmap at specified coordinates, mirrored onto the second panel.

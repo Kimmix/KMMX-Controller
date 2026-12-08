@@ -25,6 +25,7 @@ void KMMXController::handleBoop() {
             const WobbleStyle wobble = wobbleForBoop(result.approachMs, esp_random());
             eyeState.wobble(wobble);
             mouthState.wobble(wobble);
+            noseState.wobble(wobble);
         }
             setStateIfDifferent(eyeState, EyeStateEnum::BOOP, 0);
             setStateIfDifferent(mouthState, MouthStateEnum::BOOP, 0);

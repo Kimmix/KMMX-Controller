@@ -10,6 +10,7 @@
 
 #include "FacialStates/EyeState/EyeState.h"
 #include "FacialStates/MouthState/MouthState.h"
+#include "FacialStates/NoseState/NoseState.h"
 #include "FacialStates/FXState/FXState.h"
 
 #include "Renderer/Boop.h"
@@ -104,6 +105,7 @@ class KMMXController {
     // Renderer states
     EyeState eyeState = EyeState(&display);
     MouthState mouthState = MouthState(&display);
+    NoseState noseState = NoseState(&display);
     FXState fxState = FXState(&display);
     Boop boop;
     SlotMachine slotMachine = SlotMachine(&display);

@@ -9,6 +9,7 @@
 #include "Renderer/VectorRasterizer.h"
 #include "Vectors/eyes/eyeVectors.h"
 #include "Vectors/mouth/mouthVectors.h"
+#include "Vectors/nose/noseVectors.h"
 
 static VectorRasterizer raster;
 
@@ -232,7 +233,7 @@ static const Named clips[] = {
     {"mouthPout", &mouthPoutClip, 50, 14}, {"mouthAngry", &mouthAngryClip, 50, 14},
     {"mouthShock", &mouthShockClip, 50, 14}, {"mouthWorry", &mouthWorryClip, 50, 14},
     {"mouthDrooling", &mouthDroolingClip, 50, 14}, {"mouthLower", &mouthLowerClip, 50, 14},
-    {"mouthSmall", &mouthSmallClip, 50, 14},
+    {"mouthSmall", &mouthSmallClip, 50, 14}, {"noseNeutral", &noseNeutralClip, 8, 5},
 };
 
 // The face art is all straight lines today, so curves get their own check: circles, small and large.
@@ -286,7 +287,7 @@ static void generatedClips() {
 static void neutralStart() {
     std::vector<uint8_t> neutral(50 * 14), got(50 * 14);
     for (const Named& c : clips) {
-        const VectorClip& n = c.w == 32 ? eyeNeutralClip : mouthNeutralClip;
+        const VectorClip& n = c.w == 32 ? eyeNeutralClip : c.w == 50 ? mouthNeutralClip : noseNeutralClip;
         raster.render(n, 0, neutral.data(), c.w, c.h);
         raster.render(*c.clip, 0, got.data(), c.w, c.h);
         assert(std::equal(got.begin(), got.begin() + c.w * c.h, neutral.begin()));
@@ -358,8 +359,24 @@ static void blendAndMove() {
     std::printf("  blend, move and scale match the reference\n");
 }
 
+// The vector nose replaced a hand-drawn 8x5 bitmap; its outline was fitted to it, and should stay close.
+static void noseLikeTheBitmap() {
+    static const uint8_t old[40] = {
+        0x42, 0xff, 0xff, 0xff, 0xb6, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x22, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2b, 0xff, 0xff,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2b, 0xff,
+    };
+    uint8_t got[40];
+    assert(raster.render(noseNeutralClip, 0, got, 8, 5));
+    int worst = 0;
+    for (int i = 0; i < 40; ++i) worst = std::max(worst, std::abs(got[i] - old[i]));
+    std::printf("  nose: largest difference from the old bitmap %d/255\n", worst);
+    assert(worst <= 80);
+}
+
 int main() {
     geometry();
+    noseLikeTheBitmap();
     neutralStart();
     curves();
     overshoot();
