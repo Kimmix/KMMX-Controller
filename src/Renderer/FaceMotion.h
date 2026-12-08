@@ -49,7 +49,7 @@ constexpr uint16_t wobbleSlowMs = 1000;    // this slowly or slower: the gentles
 constexpr float wobbleCurve = 1.7f;        // spreads everyday boops (150-500 ms) out; 400 ms lands near the middle
 constexpr float wobbleMinStrength = 0.4f;  // strength runs 0.4 (gentlest) .. 1 (strongest)
 constexpr float wobbleMinHz = 4.0f, wobbleMaxHz = 8.0f;
-constexpr float wobbleMinSec = 0.9f, wobbleMaxSec = 2.0f;  // until it has died down to about 5%
+constexpr float wobbleMinSec = 0.45f, wobbleMaxSec = 1.0f;  // until it has died down to about 5%
 constexpr float wobbleJitter = 0.15f;      // +-15% on strength and jiggle speed, per boop
 // The mouth wobbles with the eyes, a little smaller and a beat later, so the face reads as jelly, not one sheet.
 constexpr float mouthWobble = 0.75f;
