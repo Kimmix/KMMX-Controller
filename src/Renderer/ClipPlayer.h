@@ -40,10 +40,10 @@ public:
     void loop();
     void exit();
     void glide(const Clip& clip, float targetPose, uint16_t ms, Curve curve = Curve::Smooth, uint16_t delayMs = 0);
-    AnimFrame steer(float targetPose);
+    FacePose steer(float targetPose);
     void hold(const Clip& clip, float pose);
 
-    AnimFrame update();
+    FacePose update();
 
     bool moving() const { return phase != Phase::Hold; }
     bool atNeutral() const { return !moving() && currentPose <= 0; }
@@ -77,5 +77,5 @@ private:
     void startMove(Phase next, float target, unsigned long ms, Curve curve, unsigned long delayMs = 0);
     void setClip(const Clip& next);
     void nextSwing();
-    AnimFrame frame() const { return clip ? AnimFrame(*clip, currentPose) : AnimFrame(*rest, 0); }
+    FacePose frame() const { return clip ? FacePose(*clip, currentPose) : FacePose(*rest, 0); }
 };

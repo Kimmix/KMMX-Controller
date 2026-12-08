@@ -10,7 +10,7 @@ void Hub75DMA::drawNose(const uint8_t* bitmap) {
     drawBitmap(bitmap, noseWidth, noseHeight, noseOffsetX, noseOffsetY);
 }
 
-const uint8_t* Hub75DMA::rasterize(const AnimFrame& frame, VectorTarget& target, int width, int height) {
+const uint8_t* Hub75DMA::rasterize(const FacePose& frame, VectorTarget& target, int width, int height) {
     if (frame.shape == target.shape && frame.pose == target.pose) return target.buffers[target.back ^ 1];
 #ifndef NDEBUG
     const uint32_t start = micros();
@@ -34,7 +34,7 @@ const uint8_t* Hub75DMA::rasterize(const AnimFrame& frame, VectorTarget& target,
     return buffer;
 }
 
-void Hub75DMA::drawEye(const AnimFrame& frame) {
+void Hub75DMA::drawEye(const FacePose& frame) {
     if (frame.shape) {
         const uint8_t* bitmap = rasterize(frame, eyeTarget, eyeWidth, eyeHeight);
         if (!bitmap) return;
@@ -46,7 +46,7 @@ void Hub75DMA::drawEye(const AnimFrame& frame) {
     drawBitmap(frame.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
 }
 
-void Hub75DMA::drawMouth(const AnimFrame& frame) {
+void Hub75DMA::drawMouth(const FacePose& frame) {
     if (frame.shape) {
         const uint8_t* bitmap = rasterize(frame, mouthTarget, mouthWidth, mouthHeight);
         if (!bitmap) return;

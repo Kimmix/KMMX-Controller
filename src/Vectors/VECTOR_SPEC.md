@@ -1,6 +1,6 @@
 # Vector clip spec
 
-The format of the vector clip headers that KMMX-BitmapTool-vector writes from `art/Faces.vectorcraft`
+The format of the vector clip headers that KMMX-BitmapTool writes from `art/Faces.vectorcraft`
 and the firmware rasterizes at runtime. Regenerate them with `npm run build:firmware` in the tool.
 
 A clip has a **pose timeline** in frames: `frameCount` and `loopStart` come from `Faces.clips.json`, and

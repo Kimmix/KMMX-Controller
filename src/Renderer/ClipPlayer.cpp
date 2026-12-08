@@ -32,7 +32,7 @@ void ClipPlayer::glide(const Clip& next, float targetPose, uint16_t ms, Curve cu
     startMove(Phase::Glide, std::min(std::max(targetPose, 0.0f), (float)clip->last()), ms, curve, delayMs);
 }
 
-AnimFrame ClipPlayer::steer(float targetPose) {
+FacePose ClipPlayer::steer(float targetPose) {
     if (!clip) return frame();
     const unsigned long now = millis();
     const unsigned long dt = std::min<unsigned long>(now - lastSteer, 4UL * renderFrameMs);
@@ -65,7 +65,7 @@ void ClipPlayer::hold(const Clip& next, float pose) {
     phase = Phase::Hold;
 }
 
-AnimFrame ClipPlayer::update() {
+FacePose ClipPlayer::update() {
     if (phase == Phase::Hold) return frame();
 
     const unsigned long now = millis();

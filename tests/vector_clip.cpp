@@ -17,12 +17,12 @@ int main() {
 
     // A bitmap converts to a frame with no clip.
     static const uint8_t image[1] = {255};
-    const AnimFrame still = image;
+    const FacePose still = image;
     assert(still.bitmap == image && still.shape == nullptr);
 
     // The player shows the rest pose, enters, holds the expression, and exits back to the rest pose.
     ClipPlayer player{eyeNeutralClip};
-    AnimFrame f = player.update();
+    FacePose f = player.update();
     assert(f.shape == &eyeNeutralClip && f.pose == 0 && f.bitmap == nullptr);
     player.play(eyeSmileClip, Motion{400, 0, 0, 0, Curve::Smooth});
     now = 200;

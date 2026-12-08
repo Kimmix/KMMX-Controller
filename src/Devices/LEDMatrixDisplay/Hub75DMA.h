@@ -39,7 +39,7 @@ class Hub75DMA {
     VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
 
     // Rasterizes a vector pose (or reuses the published buffer if the pose hasn't changed); null on failure.
-    const uint8_t* rasterize(const AnimFrame& frame, VectorTarget& target, int width, int height);
+    const uint8_t* rasterize(const FacePose& frame, VectorTarget& target, int width, int height);
 
 #ifndef NDEBUG
     // Rasterizer timing, printed every few seconds in debug builds.
@@ -308,7 +308,7 @@ class Hub75DMA {
      * @brief Draws an eye frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawEye(const AnimFrame& frame);
+    void drawEye(const FacePose& frame);
 
     /**
      * @brief Draws an eye pupil bitmap at specified coordinates.
@@ -328,7 +328,7 @@ class Hub75DMA {
      * @brief Draws a mouth frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawMouth(const AnimFrame& frame);
+    void drawMouth(const FacePose& frame);
 
     /**
      * @brief Gets the last drawn eye bitmap pointer.

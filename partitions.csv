@@ -1,8 +1,11 @@
 # ESP32-S3 N16 (16MB Flash) Custom Partition Table
-# One large app partition, no OTA (plus 64KB for crash core dumps). Sized for the old bitmap faces;
-# the vector firmware is under 1MB, so OTA slots would now fit.
+# Two 4MB app slots for over-the-air updates (the firmware is under 1MB), a LittleFS data partition
+# (label "spiffs", the Arduino default), and 64KB for crash core dumps.
+# nvs keeps its offset and size, so saved settings survive a change of this table.
 # Name,   Type, SubType,  Offset,   Size,     Flags
 nvs,      data, nvs,      0x9000,   0x5000,
-app0,     app,  factory,  0x10000,  0xFE0000,
+otadata,  data, ota,      0xE000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x400000,
+app1,     app,  ota_1,    0x410000, 0x400000,
+spiffs,   data, spiffs,   0x810000, 0x7E0000,
 coredump, data, coredump, 0xFF0000, 0x10000,
-
