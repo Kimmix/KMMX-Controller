@@ -71,10 +71,27 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
     wobbling.update(now);
 }
 
-void FaceMotion::wobble(float strength) { wobbling.kick(strength, last); }
+void FaceMotion::wobble(const WobbleStyle& style) { wobbling.kick(style, last); }
 
-void Jelly::kick(float strength, unsigned long now, uint16_t delayMs) {
-    pending += strength;
+WobbleStyle wobbleForBoop(unsigned long approachMs, uint32_t random) {
+    // energy: 1 for the quickest boops, 0 for the slowest, curved so everyday boops spread across the range
+    const float ms = clampf(float(approachMs), wobbleFastMs, wobbleSlowMs);
+    const float energy = powf(1 - (ms - wobbleFastMs) / (wobbleSlowMs - wobbleFastMs), wobbleCurve);
+    const float jitterSize = 1 + wobbleJitter * ((random & 0xFFFF) / 32767.5f - 1);
+    const float jitterHz = 1 + wobbleJitter * ((random >> 16) / 32767.5f - 1);
+
+    WobbleStyle style;
+    style.strength = (wobbleMinStrength + (1 - wobbleMinStrength) * energy) * jitterSize;
+    style.hz = (wobbleMinHz + (wobbleMaxHz - wobbleMinHz) * energy) * jitterHz;
+    // The swing dies down as exp(-damping * omega * t): about 5% after 3 / (damping * omega) seconds.
+    const float seconds = wobbleMinSec + (wobbleMaxSec - wobbleMinSec) * energy;
+    style.damping = 3 / (seconds * twoPi * style.hz);
+    return style;
+}
+
+void Jelly::kick(const WobbleStyle& style, unsigned long now, uint16_t delayMs, float scale) {
+    pending += style.strength * scale;
+    pendingStyle = style;
     pendingAt = now + delayMs;
 }
 
@@ -84,12 +101,14 @@ void Jelly::update(unsigned long now) {
     last = now;
     if (pending != 0 && (long)(now - pendingAt) >= 0) {
         // A kick in speed: the first swing reaches about wobbleAmount * strength, squashing first (like a poke).
-        speed += pending * wobbleAmount * twoPi * wobbleHz;
+        hz = pendingStyle.hz;
+        damping = pendingStyle.damping;
+        speed += pending * wobbleAmount * twoPi * hz;
         pending = 0;
     }
     if (value == 0 && speed == 0) return;
-    const float omega = twoPi * wobbleHz;
-    speed += (-omega * omega * value - 2 * wobbleDamping * omega * speed) * dt;
+    const float omega = twoPi * hz;
+    speed += (-omega * omega * value - 2 * damping * omega * speed) * dt;
     value = clampf(value + speed * dt, -maxWobble, maxWobble);
     if (fabsf(value) < 0.0005f && fabsf(speed) < 0.02f) value = speed = 0;  // settled
 }

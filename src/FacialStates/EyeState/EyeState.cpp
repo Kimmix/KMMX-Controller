@@ -211,8 +211,8 @@ void EyeState::setBoopCompleted(bool completed) {
     customResetDuration = 0;
 }
 
-void EyeState::wobble() {
-    motion.wobble(1);
+void EyeState::wobble(const WobbleStyle& style) {
+    motion.wobble(style);
 }
 
 void EyeState::releaseBoop(unsigned long durationMs) {

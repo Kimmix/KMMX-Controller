@@ -42,7 +42,7 @@ class MouthState {
     void setBoopCompleted(bool completed);
     void releaseBoop(unsigned long durationMs);
     // A jelly wobble with the eyes' (on a boop, with the heart): smaller and a beat later.
-    void wobble();
+    void wobble(const WobbleStyle& style);
     void setSlowAnimation(bool slow);
 
    private:

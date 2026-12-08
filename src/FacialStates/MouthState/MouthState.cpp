@@ -80,8 +80,8 @@ void MouthState::draw(FacePose pose) {
     display->drawMouth(pose);
 }
 
-void MouthState::wobble() {
-    jelly.kick(FaceMotionConfig::mouthWobble, millis(), FaceMotionConfig::mouthWobbleDelayMs);
+void MouthState::wobble(const WobbleStyle& style) {
+    jelly.kick(style, millis(), FaceMotionConfig::mouthWobbleDelayMs, FaceMotionConfig::mouthWobble);
 }
 
 void MouthState::update() {

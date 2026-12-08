@@ -37,23 +37,44 @@ constexpr float squashBaselineSec = 0.35f; // how quickly "normal" acceleration 
 constexpr float approachPx = 3.0f;         // inward shift with the hand at the closest boop distance
 constexpr float approachSec = 0.06f;       // following a closing hand
 constexpr float approachReturnSec = 0.18f; // drifting back apart
-constexpr float wobbleHz = 6.0f;
-constexpr float wobbleDamping = 0.08f;     // share of critical damping: low = jiggles for longer (~1.5 s)
-constexpr float wobbleAmount = 0.12f;      // first swing of a full-strength wobble, as a share of the height
+constexpr float wobbleHz = 6.0f;           // a medium wobble (WobbleStyle's defaults)
+constexpr float wobbleDamping = 0.08f;     // share of critical damping: low = jiggles for longer
+constexpr float wobbleAmount = 0.12f;      // first swing of a strength-1 wobble, as a share of the height
 constexpr float maxWobble = 0.2f;
+
+// How fast the hand arrived shapes the wobble: a quick jab wobbles big, firm (fast jiggle) and long; a slow
+// press small, soft (slow sway) and short. Every boop also varies a little at random.
+constexpr uint16_t wobbleFastMs = 100;     // arriving this quickly or quicker: the strongest wobble
+constexpr uint16_t wobbleSlowMs = 1000;    // this slowly or slower: the gentlest
+constexpr float wobbleCurve = 1.7f;        // spreads everyday boops (150-500 ms) out; 400 ms lands near the middle
+constexpr float wobbleMinStrength = 0.4f;  // strength runs 0.4 (gentlest) .. 1 (strongest)
+constexpr float wobbleMinHz = 4.0f, wobbleMaxHz = 8.0f;
+constexpr float wobbleMinSec = 0.9f, wobbleMaxSec = 2.0f;  // until it has died down to about 5%
+constexpr float wobbleJitter = 0.15f;      // +-15% on strength and jiggle speed, per boop
 // The mouth wobbles with the eyes, a little smaller and a beat later, so the face reads as jelly, not one sheet.
 constexpr float mouthWobble = 0.75f;
 constexpr uint16_t mouthWobbleDelayMs = 60;
 }  // namespace FaceMotionConfig
 
+// How a wobble moves: its size (strength), how fast it jiggles (hz) and how quickly it dies down (damping).
+struct WobbleStyle {
+    float strength = 1;
+    float hz = FaceMotionConfig::wobbleHz;
+    float damping = FaceMotionConfig::wobbleDamping;  // share of critical damping
+};
+
+// The wobble for a boop whose hand took approachMs to arrive. random: any value, it picks the per-boop variation.
+WobbleStyle wobbleForBoop(unsigned long approachMs, uint32_t random);
+
 /**
- * A jelly wobble: a lightly damped spring that squashes and stretches a shape after a kick, for about 1.5 s.
+ * A jelly wobble: a lightly damped spring that squashes and stretches a shape after a kick.
  * The eyes have one inside FaceMotion; the mouth has its own.
  */
 class Jelly {
 public:
-    // Starts (or adds to) a wobble; 1 = full strength. delayMs: start this much later.
-    void kick(float strength, unsigned long now, uint16_t delayMs = 0);
+    // Starts (or adds to) a wobble, scale times the style's strength; delayMs: start this much later.
+    // A new kick sets the spring's speed and damping to its style's.
+    void kick(const WobbleStyle& style, unsigned long now, uint16_t delayMs = 0, float scale = 1);
     // Once per frame.
     void update(unsigned long now);
     // + = shorter and wider; exactly 0 once settled, so a still shape stays cached.
@@ -63,7 +84,9 @@ public:
 
 private:
     float value = 0, speed = 0;
+    float hz = FaceMotionConfig::wobbleHz, damping = FaceMotionConfig::wobbleDamping;
     float pending = 0;  // strength of a kick still waiting for its delay
+    WobbleStyle pendingStyle;
     unsigned long pendingAt = 0, last = 0;
     bool started = false;
 };
@@ -86,8 +109,8 @@ public:
     void seed(uint32_t value) { random = value ? value : 1; }
     // How close a hand is for a boop: 0 = none, 1 = at the closest boop distance. The eyes follow it smoothly.
     void setApproach(float closeness) { approachTarget = closeness < 0 ? 0 : closeness > 1 ? 1 : closeness; }
-    // Starts (or adds to) a jelly wobble; 1 = a full boop.
-    void wobble(float strength);
+    // Starts (or adds to) a jelly wobble.
+    void wobble(const WobbleStyle& style);
 
     float gazeX() const;     // pixels, + = toward the canvas's right
     float lift() const;      // share of height, + = taller (looking up)

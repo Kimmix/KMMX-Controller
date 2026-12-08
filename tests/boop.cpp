@@ -9,7 +9,7 @@ int main() {
     assert(step(0, 0).event == BoopEvent::IDLE);
     assert(step(500, 100).event == BoopEvent::APPROACHING);
     BoopResult done = step(950, 600);
-    assert(done.event == BoopEvent::COMPLETED && done.speed > 0.0f && done.speed < 1.0f);
+    assert(done.event == BoopEvent::COMPLETED && done.speed > 0.0f && done.speed < 1.0f && done.approachMs == 500);
     assert(step(950, 700).event == BoopEvent::HELD);
     assert(step(500, 800).event == BoopEvent::IDLE);       // releasing
     assert(step(50, 900).event == BoopEvent::RELEASED);

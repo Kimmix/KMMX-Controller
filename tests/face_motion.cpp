@@ -96,7 +96,7 @@ int main() {
         now = run(motion, SensorData{}, false, now, 1500);
         assert(motion.approach() < 0.01f);
 
-        motion.wobble(1);
+        motion.wobble(WobbleStyle{});
         float first = 0, previous = 0;
         int swings = 0;
         for (int i = 0; i < 125; ++i) {  // the first second
@@ -116,8 +116,8 @@ int main() {
         Jelly now, later;
         now.update(0);
         later.update(0);
-        now.kick(1, 0);
-        later.kick(1, 0, 60);
+        now.kick(WobbleStyle{}, 0);
+        later.kick(WobbleStyle{}, 0, 60);
         unsigned long t = 0;
         float nowPeak = 0, laterPeak = 0;
         for (; t < 56; t += 8) {
@@ -136,6 +136,43 @@ int main() {
         FacePose pose;
         later.apply(pose);
         assert(pose.scaleY == 1 - later.amount());
+    }
+
+    // Boop speed: quicker boops wobble bigger, faster and longer; the random part varies each boop by up to 15%.
+    {
+        const uint32_t middle = 0x80008000u;  // both jitters at (almost) none
+        const WobbleStyle jab = wobbleForBoop(50, middle), quick = wobbleForBoop(wobbleFastMs, middle);
+        const WobbleStyle everyday = wobbleForBoop(400, middle), slow = wobbleForBoop(5000, middle);
+        assert(std::fabs(jab.strength - quick.strength) < 1e-6);  // faster than wobbleFastMs is all the same
+        assert(std::fabs(quick.strength - 1) < 0.01f && std::fabs(quick.hz - wobbleMaxHz) < 0.05f);
+        assert(std::fabs(slow.strength - wobbleMinStrength) < 0.01f && std::fabs(slow.hz - wobbleMinHz) < 0.05f);
+        assert(everyday.strength > 0.6f && everyday.strength < 0.8f);  // 400 ms lands near the middle
+        assert(wobbleForBoop(200, middle).strength > wobbleForBoop(300, middle).strength);
+
+        // Time until the swing stays under 5% of its first peak: about wobbleMaxSec for a jab, wobbleMinSec slow.
+        auto ringSeconds = [](const WobbleStyle& style) {
+            Jelly jelly;
+            jelly.update(0);
+            jelly.kick(style, 0);
+            float peak = 0;
+            unsigned long quiet = 0;
+            for (unsigned long t = 0; t < 5000; t += 4) {
+                jelly.update(t);
+                peak = std::fmax(peak, jelly.amount());
+                if (std::fabs(jelly.amount()) > 0.05f * peak) quiet = t;
+            }
+            return quiet / 1000.0f;
+        };
+        assert(std::fabs(ringSeconds(quick) - wobbleMaxSec) < 0.35f);
+        assert(std::fabs(ringSeconds(slow) - wobbleMinSec) < 0.25f);
+
+        float lo = 10, hi = 0;
+        for (uint32_t r = 1; r < 2000; ++r) {
+            const float s = wobbleForBoop(400, r * 2654435761u).strength / everyday.strength;
+            lo = std::fmin(lo, s);
+            hi = std::fmax(hi, s);
+        }
+        assert(lo >= 1 - wobbleJitter - 1e-4f && hi <= 1 + wobbleJitter + 1e-4f && hi - lo > wobbleJitter);
     }
 
     // On a pose: bitmaps untouched; clip poses move and scale about the pivot.

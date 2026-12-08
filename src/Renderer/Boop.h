@@ -15,7 +15,8 @@ enum class BoopEvent {
 
 struct BoopResult {
     BoopEvent event = BoopEvent::IDLE;
-    float speed = 0.0f;
+    float speed = 0.0f;               // COMPLETED: 1 = arrived within 100 ms, 0 = took boopMaxDuration or more
+    unsigned long approachMs = 0;    // COMPLETED: how long the hand took from first detection to the boop
 };
 
 class Boop {

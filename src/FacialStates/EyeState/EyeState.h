@@ -45,8 +45,8 @@ class EyeState {
     void setSensorData(const SensorData& data);
     void setBoopCompleted(bool completed);
     void releaseBoop(unsigned long durationMs);
-    // A jelly wobble of the eyes, always the same strength (on a boop, with the heart).
-    void wobble();
+    // A jelly wobble of the eyes (on a boop, with the heart).
+    void wobble(const WobbleStyle& style);
 
    private:
     Hub75DMA* display;

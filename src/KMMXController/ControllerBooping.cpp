@@ -20,8 +20,12 @@ void KMMXController::handleBoop() {
         case BoopEvent::COMPLETED:
             fxState.setFlyingSpeed(result.speed);
             fxState.setState(FXStateEnum::Heart);
-            eyeState.wobble();  // with the heart, at a fixed strength (the boop's speed only sets the heart's)
-            mouthState.wobble();
+        {
+            // With the heart: a quick jab wobbles big, firm and long, a slow press small, soft and short
+            const WobbleStyle wobble = wobbleForBoop(result.approachMs, esp_random());
+            eyeState.wobble(wobble);
+            mouthState.wobble(wobble);
+        }
             setStateIfDifferent(eyeState, EyeStateEnum::BOOP, 0);
             setStateIfDifferent(mouthState, MouthStateEnum::BOOP, 0);
             eyeState.setBoopCompleted(true);
