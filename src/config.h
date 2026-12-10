@@ -101,11 +101,6 @@ const uint16_t sideLEDFadeInterval = 100;       // Wave update interval (ms) - s
 // --- Horn LED ---
 const uint8_t hornBrightness = 30;             // Horn brightness (0-100)
 
-// --- Fan Control ---
-#if HAS_FAN_CONTROL
-const uint8_t fanDefaultSpeed = 0;              // Default fan speed on startup (0-100, 0 = off for safety)
-#endif
-
 // ============================================================================
 // SECTION 5: Sensor and Interaction Configuration
 // ============================================================================

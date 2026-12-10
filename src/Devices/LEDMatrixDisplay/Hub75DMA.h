@@ -319,12 +319,6 @@ class Hub75DMA {
      */
     void updateGlitch();
 
-    /**
-     * @brief Checks if glitch effect is currently active.
-     * @return true if glitch is active, false otherwise
-     */
-    bool isGlitchActive() const;
-
     // Drawing functions for various bitmaps
     /**
      * @brief Draws an eye frame: a clip pose (rasterized), or a bitmap.

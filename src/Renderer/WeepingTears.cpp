@@ -143,15 +143,6 @@ void WeepingTears::resetAll() {
     lastUpdate = millis();
 }
 
-void WeepingTears::setIntensity(float intensity) {
-    intensityLevel = constrain(intensity, 0.0f, 1.0f);
-
-    // Update spawn intervals for all streams
-    for (uint8_t i = 0; i < totalStreams; i++) {
-        streams[i].spawnInterval = calculateSpawnInterval();
-    }
-}
-
 // ============================================================================
 // Helper Methods
 // ============================================================================
