@@ -21,8 +21,8 @@ static SensorData level(float x = 0, float z = 0, float magnitude = 9.81f) {
 }
 
 // Runs frames of 8 ms; returns the time after the last one.
-static unsigned long run(FaceMotion& motion, const SensorData& s, bool idle, unsigned long from, unsigned long ms) {
-    for (unsigned long t = from; t < from + ms; t += 8) motion.update(s, idle, t);
+static unsigned long run(FaceMotion& motion, const SensorData& s, unsigned long from, unsigned long ms) {
+    for (unsigned long t = from; t < from + ms; t += 8) motion.update(s, t);
     return from + ms;
 }
 
@@ -30,20 +30,20 @@ int main() {
     // No accelerometer and not idle: the gaze stays centred and nothing squashes.
     {
         FaceMotion motion(14, 18);
-        run(motion, SensorData{}, false, 0, 3000);
+        run(motion, SensorData{}, 0, 3000);
         assert(motion.gazeX() == 0 && motion.lift() == 0 && motion.squash() == 0);
     }
 
     // Tilt: the gaze settles at tiltGazePx times the share of gravity across the panel, both ways, and is capped.
     {
         FaceMotion motion(14, 18);
-        unsigned long now = run(motion, level(9.81f * 0.5f), false, 0, 2000);
+        unsigned long now = run(motion, level(9.81f * 0.5f), 0, 2000);
         assert(std::fabs(motion.gazeX() - tiltGazePx * 0.5f * tiltSignX) < 0.02f);
-        now = run(motion, level(-9.81f * 0.5f), false, now, 2000);
+        now = run(motion, level(-9.81f * 0.5f), now, 2000);
         assert(std::fabs(motion.gazeX() + tiltGazePx * 0.5f * tiltSignX) < 0.02f);
-        now = run(motion, level(9.81f), false, now, 2000);
+        now = run(motion, level(9.81f), now, 2000);
         assert(std::fabs(std::fabs(motion.gazeX()) - maxGazePx) < 1e-6);
-        now = run(motion, level(0, 9.81f * 0.5f), false, now, 2000);
+        now = run(motion, level(0, 9.81f * 0.5f), now, 2000);
         assert(std::fabs(motion.lift() + FaceMotionConfig::tiltLift * 0.5f * tiltSignY) < 0.002f);
         // Steady gravity never squashes.
         assert(std::fabs(motion.squash()) < 1e-3);
@@ -52,9 +52,9 @@ int main() {
     // Vertical gaze moves the eye: up to maxRisePx looking up, maxDropPx looking down, and onto the pose.
     {
         FaceMotion motion(14, 18);
-        unsigned long now = run(motion, level(0, -9.81f * tiltSignY), false, 0, 2000);  // all the way up
+        unsigned long now = run(motion, level(0, -9.81f * tiltSignY), 0, 2000);  // all the way up
         assert(std::fabs(motion.rise() - maxRisePx) < 1e-4f);
-        now = run(motion, level(0, 9.81f * tiltSignY), false, now, 2000);  // all the way down
+        now = run(motion, level(0, 9.81f * tiltSignY), now, 2000);  // all the way down
         assert(std::fabs(motion.rise() + maxDropPx) < 1e-4f);
         static const VectorClip clip = {};
         FacePose pose(clip, 0);
@@ -68,92 +68,100 @@ int main() {
         FaceMotion motion(14, 18);
         SensorData turning = level();
         turning.gyroY = 2.0f / turnSign;  // a brisk turn
-        unsigned long now = run(motion, turning, false, 0, 1500);
+        unsigned long now = run(motion, turning, 0, 1500);
         assert(std::fabs(motion.turn() + (2.0f - headDeadband) * turnPxPerRadS) < 0.02f && motion.nod() == 0);
         float past = 0;
         for (int i = 0; i < 100; ++i) {
-            now = run(motion, level(), false, now, 8);
+            now = run(motion, level(), now, 8);
             past = std::fmax(past, motion.turn());
         }
         assert(past > 0.05f);  // swung back past centre
-        now = run(motion, level(), false, now, 3000);
+        now = run(motion, level(), now, 3000);
         assert(motion.turn() == 0);
         turning.gyroY = 50 / turnSign;
-        now = run(motion, turning, false, now, 1500);
+        now = run(motion, turning, now, 1500);
         assert(std::fabs(motion.turn() + maxTurnPx) < 0.02f);
         SensorData noise = level();
         noise.gyroX = noise.gyroY = headDeadband * 0.9f;
-        now = run(motion, noise, false, now, 3000);
+        now = run(motion, noise, now, 3000);
         assert(motion.turn() == 0 && motion.nod() == 0);
         SensorData nodding = level();
         nodding.gyroX = -1.0f / nodSign;
-        now = run(motion, nodding, false, now, 1500);
+        now = run(motion, nodding, now, 1500);
         assert(std::fabs(motion.nod() - (1.0f - headDeadband) * nodPxPerRadS) < 0.02f);
     }
 
     // A jolt squashes the eye, it wobbles back, and stays within maxSquash.
     {
         FaceMotion motion(14, 18);
-        unsigned long now = run(motion, level(), false, 0, 1000);
-        now = run(motion, level(0, 0, 9.81f + 6), false, now, 40);
+        unsigned long now = run(motion, level(), 0, 1000);
+        now = run(motion, level(0, 0, 9.81f + 6), now, 40);
         float most = 0, least = 0;
         for (int i = 0; i < 60; ++i) {
-            now = run(motion, level(), false, now, 8);
+            now = run(motion, level(), now, 8);
             most = std::fmax(most, motion.squash());
             least = std::fmin(least, motion.squash());
         }
         assert(most > 0.03f && most <= maxSquash && least < 0);  // squashed, then stretched past rest
-        now = run(motion, level(), false, now, 1500);
+        now = run(motion, level(), now, 1500);
         assert(std::fabs(motion.squash()) < 0.005f);
         // Noise under the deadband does nothing.
-        for (int i = 0; i < 200; ++i) motion.update(level(0, 0, 9.81f + (i % 2 ? 0.3f : -0.3f)), false, now += 8);
+        for (int i = 0; i < 200; ++i) motion.update(level(0, 0, 9.81f + (i % 2 ? 0.3f : -0.3f)), now += 8);
         assert(std::fabs(motion.squash()) < 0.005f);
     }
 
-    // Idle glances: small, they happen, and they return to centre once no longer idle.
+    // Glances: the gaze eases to where it is told over the time given, lands exactly, and looks back to centre.
     {
         FaceMotion motion(14, 18);
-        motion.seed(12345);
-        float furthest = 0;
-        unsigned long now = 0;
-        for (; now < 30000; now += 8) {
-            motion.update(SensorData{}, true, now);
-            furthest = std::fmax(furthest, std::fabs(motion.gazeX()));
-            assert(std::fabs(motion.gazeX()) <= glancePx && std::fabs(motion.lift()) <= glanceLift);
-        }
-        assert(furthest > 0.2f);
-        run(motion, SensorData{}, false, now, glanceMoveMs + 16);
+        unsigned long now = run(motion, SensorData{}, 0, 100);
+        motion.glance(glancePx, glanceLift, 200);
+        now = run(motion, SensorData{}, now, 96);
+        assert(motion.gazeX() > 0.2f * glancePx && motion.gazeX() < 0.8f * glancePx);  // part way, eased
+        now = run(motion, SensorData{}, now, 120);
+        assert(motion.gazeX() == glancePx && motion.lift() == glanceLift);
+        motion.glance(0, 0, glanceMoveMs);
+        run(motion, SensorData{}, now, glanceMoveMs + 16);
         assert(motion.gazeX() == 0 && motion.lift() == 0);
+        // The breath it is given stretches the eye: none at rest, breathDepth at the top of a sigh.
+        static const VectorClip clip = {};
+        motion.breathe(1);
+        FacePose top(clip, 0);
+        motion.apply(top);
+        assert(std::fabs(top.scaleY - (1 + breathDepth)) < 1e-5f);
+        motion.breathe(0);
+        FacePose rest(clip, 0);
+        motion.apply(rest);
+        assert(rest.scaleY == 1);
     }
 
     // Boop: the eyes follow a closing hand inward, drift back apart, and a wobble jiggles for a while then stops.
     {
         FaceMotion motion(14, 18);
-        unsigned long now = run(motion, SensorData{}, false, 0, 500);
+        unsigned long now = run(motion, SensorData{}, 0, 500);
         motion.setApproach(0.5f);
-        now = run(motion, SensorData{}, false, now, 400);
+        now = run(motion, SensorData{}, now, 400);
         assert(std::fabs(motion.approach() - approachPx * 0.5f) < 0.01f);
         motion.setApproach(2);  // clamped to the closest distance
-        now = run(motion, SensorData{}, false, now, 400);
+        now = run(motion, SensorData{}, now, 400);
         assert(std::fabs(motion.approach() - approachPx) < 0.01f);
         motion.setApproach(0);
-        now = run(motion, SensorData{}, false, now, 80);
+        now = run(motion, SensorData{}, now, 80);
         assert(motion.approach() > 0.5f);  // drifts back, not a jump
-        now = run(motion, SensorData{}, false, now, 1500);
+        now = run(motion, SensorData{}, now, 1500);
         assert(motion.approach() < 0.01f);
 
         motion.wobble(WobbleStyle{});
         float first = 0, previous = 0;
         int swings = 0;
         for (int i = 0; i < 125; ++i) {  // the first second
-            now = run(motion, SensorData{}, false, now, 8);
+            now = run(motion, SensorData{}, now, 8);
             if (i < 10) first = std::fmax(first, motion.jelly());
             if (i > 0 && (motion.jelly() > 0) != (previous > 0)) ++swings;
             previous = motion.jelly();
         }
         assert(first > wobbleAmount * 0.7f && first <= maxWobble);  // squashes first, by about wobbleAmount
         assert(swings >= 8);                                          // still jiggling through the first second
-        now = run(motion, SensorData{}, false, now, 3000);
+        now = run(motion, SensorData{}, now, 3000);
         assert(motion.jelly() == 0);  // settles to exactly still
     }
 
@@ -238,7 +246,7 @@ int main() {
 
         // The eyes carry it on top of their gaze.
         FaceMotion motion(14, 18);
-        run(motion, SensorData{}, false, 0, 5000);
+        run(motion, SensorData{}, 0, 5000);
         static const VectorClip clip = {};
         FacePose pose(clip, 0);
         motion.apply(pose);
@@ -249,7 +257,7 @@ int main() {
     // On a pose: bitmaps untouched; clip poses move and scale about the pivot.
     {
         FaceMotion motion(14, 18);
-        run(motion, level(9.81f * 0.5f), false, 0, 2000);
+        run(motion, level(9.81f * 0.5f), 0, 2000);
         static const uint8_t image[1] = {255};
         FacePose bitmap = image;
         motion.apply(bitmap);
@@ -260,7 +268,7 @@ int main() {
         assert(pose.pivotX == 14 && pose.pivotY == 18 && pose.moved());
         assert(pose.mirroredDx == 0);
         motion.setApproach(1);
-        run(motion, level(9.81f * 0.5f), false, 2000, 500);
+        run(motion, level(9.81f * 0.5f), 2000, 500);
         FacePose near(clip, 3);
         motion.apply(near);
         assert(std::fabs(near.mirroredDx - approachPx) < 0.01f);

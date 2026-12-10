@@ -103,8 +103,9 @@ class KMMXController {
     bool queueControl(ControlHandler handler, int value);
     void acceptSensor(const SensorData& sample);
     // Renderer states
-    EyeState eyeState = EyeState(&display);
-    MouthState mouthState = MouthState(&display);
+    IdleRhythm idleRhythm;  // keeps the idle face in step: one breath, and its looks, blinks and hints
+    EyeState eyeState = EyeState(&display, &idleRhythm);
+    MouthState mouthState = MouthState(&display, &idleRhythm);
     NoseState noseState = NoseState(&display);
     FXState fxState = FXState(&display);
     Boop boop;

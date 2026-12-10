@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as temporary:
     run('boop', ['tests/boop.cpp', 'src/Renderer/Boop.cpp'], ['-Itests/host', '-Isrc'])
     run('vector_raster', ['tests/vector_raster.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Isrc'])
     run('vector_clip', ['tests/vector_clip.cpp', 'tests/clip_identity.cpp', 'src/Renderer/ClipPlayer.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Itests/host', '-Isrc'])
+    run('idle_rhythm', ['tests/idle_rhythm.cpp', 'src/Renderer/IdleRhythm.cpp'], ['-Isrc'])
     run('face_motion', ['tests/face_motion.cpp', 'src/Renderer/FaceMotion.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Isrc'])
     display = (root / 'src/Devices/LEDMatrixDisplay/Hub75DMA.cpp').read_text()
     constructor = display[display.index('    ready = matrix->begin()'):display.index('int Hub75DMA::getRefreshRate()')]

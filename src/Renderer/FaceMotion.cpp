@@ -10,15 +10,7 @@ constexpr float twoPi = 6.2831853f;
 float clampf(float value, float lo, float hi) { return value < lo ? lo : value > hi ? hi : value; }
 }  // namespace
 
-uint32_t FaceMotion::next() {
-    // xorshift32: plenty for picking glance timing and direction
-    random ^= random << 13;
-    random ^= random >> 17;
-    random ^= random << 5;
-    return random;
-}
-
-void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now) {
+void FaceMotion::update(const SensorData& sensors, unsigned long now) {
     const float dt = started ? clampf((now - last) / 1000.0f, 0, 0.05f) : 0;
     last = now;
     const bool sensing = sensors.accelMagnitude > 0 && isfinite(sensors.accelMagnitude) &&
@@ -26,7 +18,6 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
     if (!started) {
         started = true;
         baseline = sensing ? sensors.accelMagnitude : gravity;
-        nextGlance = now + glanceMinMs;
     }
 
     // Gaze follows tilt: the share of gravity across each panel axis, smoothed.
@@ -36,22 +27,11 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
     tiltX += (wantX - tiltX) * follow;
     tiltLift += (wantLift - tiltLift) * follow;
 
-    // Glances: while idle, a quick move every few seconds; otherwise back to centre.
-    if ((long)(now - nextGlance) >= 0 || (!idle && (glanceToX != 0 || glanceToLift != 0))) {
-        glanceFromX = glanceX;
-        glanceFromLift = glanceLiftNow;
-        const bool centre = !idle || next() % 2 == 0;
-        glanceToX = centre ? 0 : uniform(-glancePx, glancePx);
-        glanceToLift = centre ? 0 : uniform(-glanceLift, glanceLift);
-        glanceStart = now;
-        nextGlance = now + glanceMinMs + next() % (glanceMaxMs - glanceMinMs);
-    }
-    const float t = clampf(float(now - glanceStart) / glanceMoveMs, 0, 1);
+    // Glances: ease toward the one asked for.
+    const float t = clampf(float(now - glanceStart) / (glanceMs ? glanceMs : 1), 0, 1);
     const float eased = t * t * (3 - 2 * t);
     glanceX = glanceFromX + (glanceToX - glanceFromX) * eased;
     glanceLiftNow = glanceFromLift + (glanceToLift - glanceFromLift) * eased;
-
-    breath = breathDepth * sinf(twoPi * float(now % breathMs) / breathMs);
 
     // Squash: a damped spring toward the squash a sudden acceleration asks for (harder push = shorter eye).
     float push = 0;
@@ -80,6 +60,15 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
 }
 
 void FaceMotion::wobble(const WobbleStyle& style) { wobbling.kick(style, last); }
+
+void FaceMotion::glance(float x, float lift, uint16_t ms) {
+    glanceFromX = glanceX;
+    glanceFromLift = glanceLiftNow;
+    glanceToX = x;
+    glanceToLift = lift;
+    glanceStart = last;
+    glanceMs = ms;
+}
 
 Drift faceDrift(unsigned long now) {
     auto wave = [now](uint16_t periodMs) { return sinf(twoPi * float(now % periodMs) / periodMs); };

@@ -41,6 +41,7 @@ void KMMXController::renderTask(void* parameter) {
     // Initialize FPS counter with target rate
     ctrl->fpsCounter.setTargetFPS(refreshRate);
 
+    ctrl->idleRhythm.seed(esp_random());
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
         RenderCommand command;
@@ -61,6 +62,8 @@ void KMMXController::renderTask(void* parameter) {
         if (ctrl->slotMachine.isEnabled()) {
             ctrl->slotMachine.render();
         } else {
+            const EyeStateEnum eyes = ctrl->eyeState.getState();
+            ctrl->idleRhythm.update(millis(), ctrl->isSleeping, eyes == EyeStateEnum::IDLE || eyes == EyeStateEnum::BLINK);
             // The eyes update last, so the mouth and nose take their nod from the frame before: 8 ms, unseen.
             ctrl->mouthState.setNod(ctrl->eyeState.headNod() * FaceMotionConfig::mouthNod);
             ctrl->mouthState.update();

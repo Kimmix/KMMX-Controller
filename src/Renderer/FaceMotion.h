@@ -34,14 +34,14 @@ constexpr float headSpringDamping = 0.45f;  // share of critical damping: swings
 constexpr float noseNod = 0.4f, mouthNod = 0.25f;  // shares of the eyes' nod (the nose adds a little more by
                                                    // following the mouth)
 
-// Wink: now and then a blink closes only one eye, holds it, and the other eye squints a little.
-constexpr uint8_t winkChancePercent = 8;   // of idle blinks
+// Wink (IdleRhythm picks when): one eye closes, holds, and opens; the other eye squints a little.
 constexpr uint16_t winkCloseMs = 110, winkHoldMs = 260, winkOpenMs = 190;
 constexpr float winkOtherShare = 0.15f;    // how far the open eye closes, as a share of a blink
+// Sigh (IdleRhythm::sighLid): how far the eyelids sink at the deepest, as a share of a blink.
+constexpr float sighLid = 0.35f;
 
-// Idle glances: small quick eye movements every few seconds, half of them back to centre.
-constexpr uint16_t glanceMinMs = 1000, glanceMaxMs = 3000;
-constexpr uint16_t glanceMoveMs = 70;
+// Idle glances (IdleRhythm picks when and where; EyeState passes them on): a full glance's size.
+constexpr uint16_t glanceMoveMs = 70;   // a quick sideways glance
 constexpr float glancePx = 3.0f;
 constexpr float glanceLift = 0.06f;
 
@@ -51,8 +51,7 @@ constexpr float driftPxX = 1.5f, driftPxY = 0.5f;     // furthest it wanders fro
 constexpr uint16_t driftXSlowMs = 7300, driftXFastMs = 3100;
 constexpr uint16_t driftYSlowMs = 6100, driftYFastMs = 2600;
 
-// Breathing: a slow stretch up and down.
-constexpr uint16_t breathMs = 4200;
+// Breathing: the eyes stretch taller with the face's one breath (IdleRhythm), this much at the top of a sigh.
 constexpr float breathDepth = 0.03f;
 
 // Squash and stretch: a spring pushed by changes in acceleration (steps, nods, taps).
@@ -162,7 +161,7 @@ private:
 
 /**
  * Whole-shape movement layered on the eye clips, so the face looks alive between expressions: gaze that
- * follows head tilt and makes small glances while idle, a slow breathing stretch, squash and stretch on
+ * follows head tilt, glances it is given, a breathing stretch it is given, squash and stretch on
  * bumps, a slow drift (faceDrift), and for a boop: the eyes drifting together as a hand closes in, then a jelly
  * wobble, and lag behind head turns and nods. Gaze and head motion move the shape (vertical gaze also stretches it);
  * breathing, squash and wobble scale it about the pivot (the bottom of the eye), so the eye stays planted on its
@@ -172,11 +171,15 @@ class FaceMotion {
 public:
     FaceMotion(float pivotX, float pivotY) : pivotX(pivotX), pivotY(pivotY) {}
 
-    // Once per frame. idle: allowed to glance around. A SensorData with no accelerometer (all zero) holds still.
-    void update(const SensorData& sensors, bool idle, unsigned long now);
+    // Once per frame. A SensorData with no accelerometer (all zero) holds still.
+    void update(const SensorData& sensors, unsigned long now);
+    // Glance: move the gaze to x pixels (+ = toward the canvas's right) and lift (share of height, + = up) over ms,
+    // on top of the tilt. glance(0, 0, ms) looks back to centre.
+    void glance(float x, float lift, uint16_t ms);
+    // How deep into a breath the face is (IdleRhythm::breath): 0 = at rest, 1 = the top of a sigh.
+    void breathe(float amount) { breath = FaceMotionConfig::breathDepth * amount; }
     // Adds the movement to a clip pose; bitmaps are left alone.
     void apply(FacePose& pose) const;
-    void seed(uint32_t value) { random = value ? value : 1; }
     // How close a hand is for a boop: 0 = none, 1 = at the closest boop distance. The eyes follow it smoothly.
     void setApproach(float closeness) { approachTarget = closeness < 0 ? 0 : closeness > 1 ? 1 : closeness; }
     // Starts (or adds to) a jelly wobble.
@@ -196,11 +199,11 @@ private:
     float pivotX, pivotY;
     unsigned long last = 0;
     bool started = false;
-    uint32_t random = 0x9E3779B9u;
 
     float tiltX = 0, tiltLift = 0;  // smoothed tilt gaze
     float glanceFromX = 0, glanceFromLift = 0, glanceToX = 0, glanceToLift = 0;
-    unsigned long glanceStart = 0, nextGlance = 0;
+    unsigned long glanceStart = 0;
+    uint16_t glanceMs = FaceMotionConfig::glanceMoveMs;
     float glanceX = 0, glanceLiftNow = 0;
     float breath = 0;
 
@@ -211,6 +214,4 @@ private:
     Jelly wobbling;
     Spring turning, nodding;
 
-    uint32_t next();
-    float uniform(float lo, float hi) { return lo + (hi - lo) * (next() >> 8) / 16777216.0f; }
 };

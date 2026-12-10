@@ -43,29 +43,29 @@ const Expression* findExpression(EyeStateEnum state) {
     return nullptr;
 }
 
-// ---- Idle glances: a pose part-way along a clip, as a fraction of its timeline ----
-struct IdleLook {
-    const Clip* clip;
-    float position;      // 0 = neutral, 1 = last frame
-    uint8_t correction;  // look to switch to for a small correction glance (0 = none)
+// ---- Idle looks (IdleRhythm picks them): the eye pose and gaze for each, in IdleLook order ----
+struct LookPose {
+    const Clip* clip;  // nullptr: the neutral shape
+    float position;    // how far along the clip, as a share of its timeline
+    float gazeX;       // sideways gaze, share of glancePx, times the look's own x (Side, Sharp)
+    float lift;        // vertical gaze, share of glanceLift (+ = up); Side uses the look's own y
+    uint16_t moveMs;
 };
 
-const IdleLook idleLooks[] = {
-    {nullptr,             0.00f, 0},  // 0: neutral
-    {&eyeUpClip,          0.21f, 2},  // 1: slight look up
-    {&eyeUpClip,          0.47f, 1},  // 2: look up
-    {&eyeLookSharpClip,   0.21f, 4},  // 3: slight sharp look
-    {&eyeLookSharpClip,   0.47f, 3},  // 4: sharp look
-    {&eyeGiggleClip,      0.28f, 0},  // 5: hint of giggle
-    {&eyeUnimpressedClip, 0.28f, 7},  // 6: slightly unimpressed
-    {&eyeUnimpressedClip, 0.40f, 6},  // 7: unimpressed
-    {&eyeSadClip,         0.37f, 0},  // 8: hint of sad
-    {&eyeSmileClip,       0.19f, 0},  // 9: hint of smile
+const LookPose lookPoses[] = {
+    {nullptr, 0, 0, 0, 150},                                  // Centre
+    {nullptr, 0, 1, 0, FaceMotionConfig::glanceMoveMs},       // Side: a quick glance, shape unchanged
+    {&eyeUpClip, 0.21f, 0, 0.5f, 180},                        // SlightUp
+    {&eyeUpClip, 0.47f, 0, 1, 180},                           // Up
+    {&eyeLookSharpClip, 0.21f, 0.3f, 0, 180},                 // SlightSharp
+    {&eyeLookSharpClip, 0.47f, 0.6f, 0, 180},                 // Sharp
+    {&eyeSmileClip, 0.19f, 0, 0, 300},                        // Smile (whole face)
+    {&eyeGiggleClip, 0.28f, 0, 0, 300},                       // Giggle (whole face)
+    {&eyeUnimpressedClip, 0.34f, 0, 0, 300},                  // Unimpressed (whole face)
+    {&eyeSadClip, 0.37f, 0, -0.4f, 300},                      // Sad (whole face): the eyes drop a little
 };
+static_assert(sizeof(lookPoses) / sizeof(lookPoses[0]) == size_t(IdleLook::Sad) + 1, "a pose for every look");
 
-constexpr uint16_t glanceMs = 180;          // neutral -> glance
-constexpr uint16_t correctionMs = 120;      // glance -> correction glance
-constexpr uint16_t glanceReturnMs = 150;    // glance -> neutral
 constexpr unsigned long fullSleepCloseMs = 30000;
 
 bool inBoopRange(uint16_t proximity) {
@@ -79,11 +79,7 @@ bool isBitmapState(EyeStateEnum state) {
 
 }  // namespace
 
-EyeState::EyeState(Hub75DMA* display) : display(display), startSleepTime(millis()) {
-    nextIdleAction = millis() + 1000;  // First idle glance after 1s
-    nextBlink = millis() + 3000;       // First blink after 3s
-    motion.seed(esp_random());
-}
+EyeState::EyeState(Hub75DMA* display, const IdleRhythm* rhythm) : display(display), rhythm(rhythm), startSleepTime(millis()) {}
 
 void EyeState::draw(FacePose pose) {
     motion.apply(pose);
@@ -96,7 +92,9 @@ void EyeState::update() {
     motion.setApproach(booping && boopCompleted                  ? 1
                        : booping && inBoopRange(sensorData.proximity) ? ClipPlayer::proximityFraction(sensorData.proximity)
                                                                     : 0);
-    motion.update(sensorData, currentState == EyeStateEnum::IDLE && !isReturning, millis());
+    motion.update(sensorData, millis());
+    motion.breathe(rhythm->breath());
+    followGaze((currentState == EyeStateEnum::IDLE || currentState == EyeStateEnum::BLINK) && !isReturning);
     if (isReturning) {
         draw(player.update());
         if (player.atNeutral()) {
@@ -165,7 +163,8 @@ void EyeState::applyState(EyeStateEnum newState, bool isPersistent, unsigned lon
     if (newState != EyeStateEnum::BOOP) boopCompleted = false;
     blinkResumeAt = 0;
     winkStart = 0;
-    idleLook = 0;
+    reapplyLook = false;
+    shapeLook = rhythm->look().id;  // a look from before the expression is not replayed
 
     if (const Expression* expression = findExpression(newState)) {
         player.play(*expression->clip, *expression->motion);
@@ -226,63 +225,65 @@ void EyeState::releaseBoop(unsigned long durationMs) {
 // ---------------- Idle ----------------
 
 void EyeState::idleFace() {
+    // A blink cue: the blink takes over (BLINK state) and reopens into the current look. A wink needs the neutral eye.
+    if (rhythm->blinkId() != seenBlink) {
+        seenBlink = rhythm->blinkId();
+        if (!winkStart && rhythm->wink() && player.atNeutral()) {
+            winkStart = millis();
+            winkRight = rhythm->wink() == 2;
+        } else if (!winkStart) {
+            beginBlink();
+            draw(player.update());
+            return;
+        }
+    }
+
+    // A new look's shape (its gaze is already on the way: followGaze). A look with no shape of its own lets the eye
+    // settle back to neutral once whatever it is playing (a look, a return from an expression) has finished.
+    const IdleRhythm::Look& look = rhythm->look();
+    const LookPose& pose = lookPoses[uint8_t(look.look)];
+    if (!winkStart && pose.clip && (look.id != shapeLook || reapplyLook)) {
+        player.glide(*pose.clip, pose.position * pose.clip->last(), pose.moveMs);
+    } else if (!winkStart && !pose.clip && !player.moving() && !player.atNeutral() && player.currentClip()) {
+        player.glide(*player.currentClip(), 0, pose.moveMs);
+    }
+    shapeLook = look.id;
+    reapplyLook = false;
+
     const FacePose open = player.update();
     if (winkStart) {
         drawWink(open);
         return;
     }
+    // Through a sigh the eyelids sink a little and lift again (from the neutral eye only)
+    const float lid = rhythm->sighLid();
+    if (lid > 0 && player.atNeutral()) {
+        draw(FacePose(eyeBlinkClip, lid * FaceMotionConfig::sighLid * eyeBlinkClip.last()));
+        return;
+    }
     draw(open);
-    updateIdleLook();
-    checkAndTriggerBlink();
 }
 
-void EyeState::updateIdleLook() {
-    const unsigned long now = millis();
-    if (now < nextIdleAction) return;
-
-    if (idleLook == 0) {
-        // Glance somewhere: mostly small looks, sometimes a hint of an expression
-        const uint32_t expression = esp_random() % 100;
-        idleLook = expression < 80 ? 1 + (esp_random() % 4)
-                   : expression < 95 ? ((esp_random() % 2) ? 5 : 9)
-                                     : 6 + (esp_random() % 3);
-        idleCorrected = false;
-        const IdleLook& look = idleLooks[idleLook];
-        player.glide(*look.clip, look.position * look.clip->last(), glanceMs);
-        nextIdleAction = now + glanceMs + 600 + (esp_random() % 1200);
+// The gaze half of a look, while the eyes are free (idle or blinking); otherwise back to centre.
+void EyeState::followGaze(bool free) {
+    using namespace FaceMotionConfig;
+    if (!free) {
+        if (glancing) motion.glance(0, 0, lookPoses[0].moveMs);
+        glancing = false;
         return;
     }
-
-    const IdleLook& look = idleLooks[idleLook];
-    if (!idleCorrected && look.correction && (esp_random() % 100) < 65) {
-        // Small correction glance along the same clip
-        idleLook = look.correction;
-        idleCorrected = true;
-        const IdleLook& corrected = idleLooks[idleLook];
-        player.glide(*corrected.clip, corrected.position * corrected.clip->last(), correctionMs);
-        nextIdleAction = now + correctionMs + 250 + (esp_random() % 550);
-        return;
-    }
-
-    // Back to neutral, then blink
-    player.glide(*look.clip, 0, glanceReturnMs);
-    idleLook = 0;
-    nextIdleAction = now + glanceReturnMs + 5000 + (esp_random() % 7000);
-    nextBlink = now + glanceReturnMs;
+    const IdleRhythm::Look& look = rhythm->look();
+    if (look.id == seenLook) return;
+    seenLook = look.id;
+    const LookPose& pose = lookPoses[uint8_t(look.look)];
+    const float lift = look.look == IdleLook::Side ? look.y : pose.lift;
+    motion.glance(pose.gazeX * look.x * glancePx, lift * glanceLift, pose.moveMs);
+    glancing = look.look != IdleLook::Centre;
 }
 
 // ---------------- Blink ----------------
 
-void EyeState::checkAndTriggerBlink() {
-    // Blink only from the neutral face; a blink due during a glance waits until it returns
-    if (millis() < nextBlink || idleLook != 0 || player.moving()) return;
-
-    // Next blink: 10% quick (1-3s), 70% normal (5-7.5s), 20% long (10-20s)
-    const uint32_t interval = esp_random() % 100;
-    nextBlink = millis() + (interval < 10 ? 1000 + esp_random() % 2000
-                            : interval < 80 ? 5000 + esp_random() % 2500
-                                            : 10000 + esp_random() % 10000);
-
+void EyeState::beginBlink() {
     // Speed: very fast / fast / normal / slow / very slow, weighted toward normal
     static const uint16_t blinkSpeeds[] = {100, 120, 150, 200, 250};
     static const uint8_t blinkWeights[] = {15, 25, 35, 15, 10};
@@ -290,13 +291,6 @@ void EyeState::checkAndTriggerBlink() {
     uint8_t speed = 0;
     while (pick >= blinkWeights[speed]) pick -= blinkWeights[speed++];
     blinkMs = blinkSpeeds[speed];
-
-    // Now and then a wink instead: the idle face carries it, no state change
-    if (esp_random() % 100 < FaceMotionConfig::winkChancePercent) {
-        winkStart = millis();
-        winkRight = esp_random() & 1;
-        return;
-    }
 
     shouldDoubleBlink = (esp_random() % 100) < 10;
     blinkCount = 0;
@@ -345,6 +339,7 @@ void EyeState::blink() {
     blinkCount = 0;
     shouldDoubleBlink = false;
     currentState = EyeStateEnum::IDLE;
+    reapplyLook = true;
 }
 
 // ---------------- Wink ----------------

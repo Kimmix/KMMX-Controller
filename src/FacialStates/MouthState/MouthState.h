@@ -7,6 +7,7 @@
 #include "Renderer/Viseme.h"
 #include "Renderer/ClipPlayer.h"
 #include "Renderer/FaceMotion.h"
+#include "Renderer/IdleRhythm.h"
 #include "Types/SensorData.h"
 
 enum class MouthStateEnum { IDLE,
@@ -25,12 +26,13 @@ enum class MouthStateEnum { IDLE,
 
 /**
  * Mouth expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
- * table in MouthState.cpp (clip, motion). Idle breathing, boop, angry-boop and lip sync drive the
- * player's pose directly. Changing state crossfades from the current shape into the new one.
+ * table in MouthState.cpp (clip, motion). Boop, angry-boop and lip sync drive the player's pose directly; while idle
+ * the mouth breathes IdleRhythm's breath and joins its whole-face hints. Changing state crossfades from the current
+ * shape into the new one.
  */
 class MouthState {
    public:
-    MouthState(Hub75DMA* display);
+    MouthState(Hub75DMA* display, const IdleRhythm* rhythm);
     Viseme viseme;
     void startMic();
     void update();
@@ -43,12 +45,12 @@ class MouthState {
     void releaseBoop(unsigned long durationMs);
     // A jelly wobble with the eyes' (on a boop, with the heart): smaller and a beat later.
     void wobble(const WobbleStyle& style);
-    void setSlowAnimation(bool slow);
     // Pixels the mouth lags behind a head nod (+ = down): a share of the eyes' (FaceMotion::nod).
     void setNod(float px) { nod = px; }
 
    private:
     Hub75DMA* display;
+    const IdleRhythm* rhythm;
     ClipPlayer player{mouthNeutralClip};
     Jelly jelly;
     float nod = 0;
@@ -62,18 +64,14 @@ class MouthState {
     // Lip sync result from the viseme task: shape << 8 | opening
     std::atomic<uint16_t> visemePose{0};
 
-    // Idle breathing: each breath picks a depth; every 10-20 breaths is a deeper sigh, then a shallow recovery
-    bool slowIdleAnimation = false;
-    bool idleSigh = false;
-    uint8_t breathsUntilSigh = 10;
-    unsigned long exhaleMs = 0;  // exhale duration of the current breath
-    uint16_t pauseEndMs = 0;     // hold at the top of the current breath
+    // Idle: breathing the conductor's breath (from rest, so it never jumps), or showing its hint (look id)
+    bool breathing = false;
+    uint16_t hintLook = 0;
 
     bool angryBoopSettled = false;
 
     void applyState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs);
-    void breathe();
-    void startBreath(uint16_t restMs);
+    void idle();
     void angryBoop();
     void draw(FacePose pose);
     void talk();

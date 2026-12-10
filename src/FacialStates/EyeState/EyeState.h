@@ -8,6 +8,7 @@
 #include "Renderer/GooglyEye.h"
 #include "Renderer/ClipPlayer.h"
 #include "Renderer/FaceMotion.h"
+#include "Renderer/IdleRhythm.h"
 #include "Types/SensorData.h"
 
 enum class EyeStateEnum { IDLE,
@@ -32,11 +33,12 @@ enum class EyeStateEnum { IDLE,
  * Eye expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
  * table in EyeState.cpp (clip, motion, auto-reset). Changing state crossfades from the current shape into the
  * new one; only the bitmap faces (heart, googly) wait for the eye to play back to neutral first. FaceMotion adds
- * gaze, glances, breathing and squash on top of every clip pose.
+ * gaze, glances, breathing and squash on top of every clip pose. While idle the eyes play what IdleRhythm conducts:
+ * its looks, blinks, winks and sighs, and they breathe with its breath.
  */
 class EyeState {
    public:
-    EyeState(Hub75DMA* display);
+    EyeState(Hub75DMA* display, const IdleRhythm* rhythm);
     void update();
     void setState(EyeStateEnum newState, bool isPersistent = false, unsigned long durationMs = 0);
     void savePrevState(EyeStateEnum newState);
@@ -54,6 +56,7 @@ class EyeState {
 
    private:
     Hub75DMA* display;
+    const IdleRhythm* rhythm;
     ClipPlayer player{eyeNeutralClip};
     FaceMotion motion{14, eyeHeight};  // pivot: the middle of the eye's bottom edge
     SensorData sensorData;
@@ -70,11 +73,10 @@ class EyeState {
     unsigned long stateStartTime = 0;       // When current state started (for auto-reset)
     unsigned long customResetDuration = 0;  // Custom duration override (0 = use the expression's auto-reset)
 
-    // Idle glances and blinking
-    unsigned long nextIdleAction;
-    unsigned long nextBlink;
-    uint8_t idleLook = 0;        // index into the idle look table, 0 = neutral
-    bool idleCorrected = false;  // already made the small correction glance
+    // Following the conductor: the last look, look shape and blink cue taken up
+    uint16_t seenLook = 0, shapeLook = 0, seenBlink = 0;
+    bool reapplyLook = false;  // after a blink: reopen into the current look
+    bool glancing = false;     // the gaze is off centre for a look
 
     uint16_t blinkMs = 150;      // whole blink, close + open
     bool blinkClosing = false;
@@ -94,8 +96,8 @@ class EyeState {
     void draw(FacePose pose);
     void drawWink(const FacePose& open);
     void idleFace();
-    void updateIdleLook();
-    void checkAndTriggerBlink();
+    void followGaze(bool free);
+    void beginBlink();
     void startBlink();
     void blink();
     void sleepFace();

@@ -38,15 +38,19 @@ const Expression* findExpression(MouthStateEnum state) {
     return nullptr;
 }
 
-// ---- Idle breathing ----
-struct Breath {
-    uint16_t inhaleMs;
-    uint16_t pauseEndMs;    // hold at the top
-    uint16_t pauseStartMs;  // hold at rest
+// ---- Idle: the mouth's half of each whole-face hint (IdleRhythm), in IdleLook order from Smile ----
+struct Hint {
+    const Clip* clip;
+    float position;  // share of the clip's timeline
 };
-constexpr Breath normalBreath = {1500, 300, 400};
-constexpr Breath slowBreath = {3500, 1600, 2200};
-constexpr float shallowBreath = 51.0f / 59;  // normal breaths reach this far along the idle clip; sighs go to the end
+const Hint hints[] = {
+    {&mouthWahClip, 0.3f},     // Smile
+    {&mouthWahClip, 0.6f},     // Giggle
+    {&mouthEhClip, 0.5f},      // Unimpressed
+    {&mouthWorryClip, 0.35f},  // Sad
+};
+static_assert(sizeof(hints) / sizeof(hints[0]) == size_t(IdleLook::Sad) - size_t(IdleLook::Smile) + 1, "a hint per look");
+constexpr uint16_t hintInMs = 300, hintOutMs = 250;
 
 // ---- Angry boop: snarl open on AH, then settle a little ----
 constexpr float angryBoopPeak = 19.0f / 59;
@@ -63,7 +67,7 @@ bool inBoopRange(uint16_t proximity) {
 
 }  // namespace
 
-MouthState::MouthState(Hub75DMA* display) : display(display) {}
+MouthState::MouthState(Hub75DMA* display, const IdleRhythm* rhythm) : display(display), rhythm(rhythm) {}
 
 void MouthState::startMic() {
     visemePose = 0;
@@ -95,8 +99,8 @@ void MouthState::update() {
 
     switch (currentState) {
         case MouthStateEnum::IDLE:
-            breathe();
-            break;
+            idle();
+            return;
         case MouthStateEnum::BOOP:
             if (boopCompleted) {
                 player.hold(Viseme::clip(Viseme::OH), Viseme::clip(Viseme::OH).last());
@@ -123,6 +127,8 @@ void MouthState::setState(MouthStateEnum newState, bool isPersistent, unsigned l
 
 void MouthState::applyState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs) {
     if (newState != MouthStateEnum::BOOP) boopCompleted = false;
+    breathing = false;
+    hintLook = rhythm->look().id;  // a hint already showing is not joined late
 
     if (const Expression* expression = findExpression(newState)) {
         player.play(*expression->clip, *expression->motion);
@@ -172,40 +178,26 @@ void MouthState::releaseBoop(unsigned long durationMs) {
     customResetDuration = durationMs;
 }
 
-void MouthState::setSlowAnimation(bool slow) {
-    slowIdleAnimation = slow;  // takes effect from the next breath
-}
+// ---------------- Idle ----------------
 
-// ---------------- Idle breathing ----------------
-
-void MouthState::breathe() {
-    if (player.moving()) return;
-    if (player.pose() > 0) {
-        // At the top: hold, then a slower exhale back to rest
-        player.glide(mouthDefaultClip, 0, exhaleMs, Curve::Breathe, pauseEndMs);
-    } else {
-        const Breath& base = slowIdleAnimation ? slowBreath : normalBreath;
-        startBreath(base.pauseStartMs);
+void MouthState::idle() {
+    // A whole-face hint: glide into the mouth's half of it, and back out when it ends
+    const IdleRhythm::Look& look = rhythm->look();
+    if (look.id != hintLook) {
+        hintLook = look.id;
+        if (look.look >= IdleLook::Smile) {
+            const Hint& hint = hints[uint8_t(look.look) - uint8_t(IdleLook::Smile)];
+            player.glide(*hint.clip, hint.position * hint.clip->last(), hintInMs);
+            breathing = false;
+        } else if (!breathing && player.currentClip() && player.pose() > 0) {
+            player.glide(*player.currentClip(), 0, hintOutMs);
+        }
     }
-}
 
-void MouthState::startBreath(uint16_t restMs) {
-    const Breath& base = slowIdleAnimation ? slowBreath : normalBreath;
-
-    // A sigh comes every 10-20 breaths and is followed by one shallow recovery breath
-    const bool recovery = idleSigh;
-    idleSigh = !recovery && --breathsUntilSigh == 0;
-    if (idleSigh) breathsUntilSigh = random(10, 21);
-
-    // depth: 0 = normal breath, 1 = deepest sigh. Deeper breaths are a little slower and pause longer.
-    const float depth = idleSigh ? 1.0f : recovery ? 0.0f : random(0, 9) / 8.0f;
-    const unsigned long inhaleMs = base.inhaleMs * (90 + depth * 20) / 100;
-    const float pauseScale = (75 + depth * 50) / 100;
-    exhaleMs = inhaleMs * 1.4f * (idleSigh ? 1.2f : 1.0f);  // a relaxed exhale is slower than the inhale
-    pauseEndMs = base.pauseEndMs * pauseScale * (idleSigh ? 2 : 1);
-
-    const float pose = (shallowBreath + (1 - shallowBreath) * depth) * mouthDefaultClip.last();
-    player.glide(mouthDefaultClip, pose, inhaleMs, Curve::Breathe, restMs * pauseScale);
+    // Breathing: once back at neutral (from an expression or a hint), join the breath when it is at rest
+    if (!breathing && player.atNeutral() && rhythm->breath() == 0 && look.look < IdleLook::Smile) breathing = true;
+    if (breathing) player.hold(mouthDefaultClip, rhythm->breath() * mouthDefaultClip.last());
+    draw(player.update());
 }
 
 // ---------------- Boop / lip sync ----------------
