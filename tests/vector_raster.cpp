@@ -377,7 +377,61 @@ static void noseLikeTheBitmap() {
     assert(worst <= 80);
 }
 
+// A fitted render matches a whole-canvas render of the same pose inside its box, and the whole-canvas one is empty
+// outside it: the box fits the shape, anywhere on the canvas, clipped at its edges.
+static void expectFitted(const FacePose& pose, const char* name) {
+    constexpr int w = VectorRasterizer::maxWidth, h = VectorRasterizer::maxHeight;
+    std::vector<uint8_t> whole(w * h), fitted(w * h, 7);
+    assert(raster.render(pose, whole.data(), w, h));
+    RasterBox box;
+    assert(raster.renderFitted(pose, fitted.data(), w, h, box));
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= w && box.y + box.height <= h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const bool inside = x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
+            const int got = inside ? fitted[(y - box.y) * box.width + (x - box.x)] : 0;
+            if (std::abs(got - whole[y * w + x]) > 1) {
+                std::printf("%s: pixel %d,%d is %d fitted, %d whole (box %d,%d %dx%d)\n", name, x, y, got, whole[y * w + x],
+                            box.x, box.y, box.width, box.height);
+                assert(false);
+            }
+        }
+}
+
+static void fitted() {
+    for (const VectorClip* clip : {&eyeNeutralClip, &eyeSmileClip, &mouthDefaultClip, &noseNeutralClip}) {
+        FacePose pose(*clip, 0);
+        expectFitted(pose, "at the origin");
+        pose.dx = 15.3f, pose.dy = 4.6f;
+        expectFitted(pose, "placed on the panel");
+        pose.scaleX = 1.2f, pose.scaleY = 0.8f, pose.pivotX = 14, pose.pivotY = 18, pose.skewY = 0.05f;
+        expectFitted(pose, "placed, scaled and skewed");
+        pose.dx = -6.5f, pose.dy = -3.2f;
+        expectFitted(pose, "hanging off the top left");
+        pose.dx = 50.7f, pose.dy = 25.1f;
+        expectFitted(pose, "hanging off the bottom right");
+    }
+
+    // The box fits the shape: a 2x2 square at (10.5, 3.25) touches pixels 10-12 by 3-5, and the work follows it.
+    Shape s;
+    s.polygon({{10.5f, 3.25f}, {12.5f, 3.25f}, {12.5f, 5.25f}, {10.5f, 5.25f}});
+    uint8_t out[9];
+    RasterBox box;
+    assert(raster.renderFitted(FacePose(s.done(), 0), out, 64, 32, box));
+    assert(box.x == 10 && box.y == 3 && box.width == 3 && box.height == 3);
+    assert(std::abs(out[0] - 96) <= 1 && out[4] == 255);  // 0.5 x 0.75 of the corner pixel, the middle one full
+
+    // Wholly off the canvas: an empty box, nothing written.
+    FacePose away(eyeNeutralClip, 0);
+    away.dx = 200;
+    out[0] = 7;
+    assert(raster.renderFitted(away, out, 64, 32, box) && box.width == 0 && box.height == 0 && out[0] == 7);
+    assert(!raster.renderFitted(away, out, VectorRasterizer::maxWidth + 1, 32, box));
+    std::printf("  fitted boxes match whole-canvas renders, on and off the edges\n");
+}
+
 int main() {
+    fitted();
     geometry();
     noseLikeTheBitmap();
     neutralStart();

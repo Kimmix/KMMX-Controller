@@ -231,25 +231,17 @@ void KMMXController::drawOLEDSlotMachine() {
 void KMMXController::drawOLEDFaceMirror() {
     using namespace OLEDLayout;
 
-    // Get last rendered bitmaps from display (automatically tracked)
-    const uint8_t* eyeBitmap = display.getLastEyeBitmap();
-    const uint8_t* mouthBitmap = display.getLastMouthBitmap();
-    const uint8_t* noseBitmap = display.getLastNoseBitmap();
-
-    // Draw eye
-    if (eyeBitmap) {
-        oledDisplay.drawBitmap(FACE_EYE_X, FACE_EYE_Y, eyeBitmap, eyeWidth, eyeHeight);
-    }
-
-    // Draw nose
-    if (noseBitmap) {
-        oledDisplay.drawBitmap(FACE_NOSE_X, FACE_NOSE_Y - noseMargin, noseBitmap, noseWidth, noseCanvasHeight);
-    }
-
-    // Draw mouth
-    if (mouthBitmap) {
-        oledDisplay.drawBitmap(FACE_MOUTH_X, FACE_MOUTH_Y, mouthBitmap, mouthWidth, mouthHeight);
-    }
+    // Each feature as last drawn on the panel, moved by the same amount from its panel spot to its OLED spot.
+    // Copies: the render task (other core) replaces them as it draws.
+    const DrawnFeature eye = display.getLastEye();
+    const DrawnFeature nose = display.getLastNose();
+    const DrawnFeature mouth = display.getLastMouth();
+    const auto draw = [&](const DrawnFeature& f, int x, int y) {
+        if (f.bitmap) oledDisplay.drawBitmap(f.box.x + x, f.box.y + y, f.bitmap, f.box.width, f.box.height);
+    };
+    draw(eye, FACE_EYE_X - eyeOffsetX, FACE_EYE_Y - eyeOffsetY);
+    draw(nose, FACE_NOSE_X - noseOffsetX, FACE_NOSE_Y - noseOffsetY);
+    draw(mouth, FACE_MOUTH_X - mouthOffsetX, FACE_MOUTH_Y - mouthOffsetY);
 }
 
 void KMMXController::drawOLEDBluetooth() {

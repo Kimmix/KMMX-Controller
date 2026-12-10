@@ -61,8 +61,11 @@ float NoseState::shiftTarget() {
         delete[] neutral;
         if (isnan(restTop)) restTop = 0;
     }
-    const uint8_t* mouth = display->getLastMouthBitmap();
-    const float top = mouth ? topEdgeNearSeam(mouth, mouthWidth, mouthHeight, noseFollowColumns) : NAN;
+    // The mouth's box ends at its last column with shape: the seam, as the neutral mouth's canvas did.
+    const DrawnFeature& mouth = display->getLastMouth();
+    const float top = mouth.bitmap && mouth.box.width
+        ? mouth.box.y - mouthOffsetY + topEdgeNearSeam(mouth.bitmap, mouth.box.width, mouth.box.height, noseFollowColumns)
+        : NAN;
     return isnan(top) ? 0 : clamped((top - restTop) * noseFollow, maxNoseShiftPx);
 }
 

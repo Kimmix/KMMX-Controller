@@ -186,7 +186,7 @@ int main() {
         for (unsigned long t = 8; t < 60000; t += 8) {
             const Drift d = faceDrift(t);
             assert(std::fabs(d.x) <= driftPxX + 1e-6f && std::fabs(d.y) <= driftPxY + 1e-6f);
-            assert(std::fabs(d.x - previous.x) < 0.01f && std::fabs(d.y - previous.y) < 0.01f);
+            assert(std::fabs(d.x - previous.x) < 0.02f * driftPxX && std::fabs(d.y - previous.y) < 0.03f * driftPxY);
             loX = std::fmin(loX, d.x); hiX = std::fmax(hiX, d.x);
             loY = std::fmin(loY, d.y); hiY = std::fmax(hiY, d.y);
             previous = d;

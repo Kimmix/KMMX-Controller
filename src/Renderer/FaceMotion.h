@@ -9,44 +9,44 @@ namespace FaceMotionConfig {
 // Flip a sign if the eyes look the wrong way on the panel.
 constexpr float tiltSignX = 1.0f;
 constexpr float tiltSignY = 1.0f;
-constexpr float tiltGazePx = 2.0f;     // sideways shift with gravity fully across the panel (90 deg tilt)
-constexpr float tiltLift = 0.08f;      // vertical gaze: taller (up) or shorter (down) at 90 deg tilt
-constexpr float maxGazePx = 1.5f;      // tilt and glances together
-constexpr float maxLift = 0.06f;
-constexpr float gazeFollowSec = 0.2f;  // how quickly the gaze follows a tilt
+constexpr float tiltGazePx = 6.0f;     // sideways shift with gravity fully across the panel (90 deg tilt)
+constexpr float tiltLift = 0.14f;      // vertical gaze: taller (up) or shorter (down) at 90 deg tilt
+constexpr float maxGazePx = 5.0f;      // tilt and glances together
+constexpr float maxLift = 0.12f;
+constexpr float gazeFollowSec = 0.15f;  // how quickly the gaze follows a tilt
 
 // Idle glances: small quick eye movements every few seconds, half of them back to centre.
-constexpr uint16_t glanceMinMs = 1200, glanceMaxMs = 3500;
+constexpr uint16_t glanceMinMs = 1000, glanceMaxMs = 3000;
 constexpr uint16_t glanceMoveMs = 70;
-constexpr float glancePx = 1.0f;
-constexpr float glanceLift = 0.03f;
+constexpr float glancePx = 3.0f;
+constexpr float glanceLift = 0.06f;
 
 // Eye drift: the eyes float in a slow, smooth wander, all the time. Two slow waves per axis with unrelated periods,
 // so it never visibly repeats.
-constexpr float driftPxX = 0.5f, driftPxY = 0.35f;     // furthest it wanders from centre
+constexpr float driftPxX = 1.5f, driftPxY = 0.5f;     // furthest it wanders from centre
 constexpr uint16_t driftXSlowMs = 7300, driftXFastMs = 3100;
 constexpr uint16_t driftYSlowMs = 6100, driftYFastMs = 2600;
 
 // Breathing: a slow stretch up and down.
 constexpr uint16_t breathMs = 4200;
-constexpr float breathDepth = 0.012f;
+constexpr float breathDepth = 0.03f;
 
 // Squash and stretch: a spring pushed by changes in acceleration (steps, nods, taps).
 constexpr float squashHz = 4.5f;
 constexpr float squashDamping = 0.25f;     // share of critical damping: low = wobbly
-constexpr float squashPerMs2 = 0.012f;     // squash per m/s^2 of sudden acceleration
+constexpr float squashPerMs2 = 0.02f;     // squash per m/s^2 of sudden acceleration
 constexpr float squashDeadband = 0.4f;     // m/s^2 of sensor noise to ignore
-constexpr float maxSquash = 0.12f;
+constexpr float maxSquash = 0.18f;
 constexpr float squashBaselineSec = 0.35f; // how quickly "normal" acceleration adapts (gravity, slow moves)
 
 // Boop: the eyes drift together toward the snout as a hand closes in, then wobble like jelly when the heart flies.
-constexpr float approachPx = 3.0f;         // inward shift with the hand at the closest boop distance
+constexpr float approachPx = 4.5f;         // inward shift with the hand at the closest boop distance
 constexpr float approachSec = 0.06f;       // following a closing hand
 constexpr float approachReturnSec = 0.18f; // drifting back apart
 constexpr float wobbleHz = 6.0f;           // a medium wobble (WobbleStyle's defaults)
 constexpr float wobbleDamping = 0.08f;     // share of critical damping: low = jiggles for longer
-constexpr float wobbleAmount = 0.12f;      // first swing of a strength-1 wobble, as a share of the height
-constexpr float maxWobble = 0.2f;
+constexpr float wobbleAmount = 0.16f;      // first swing of a strength-1 wobble, as a share of the height
+constexpr float maxWobble = 0.28f;
 
 // How fast the hand arrived shapes the wobble: a quick jab wobbles big, firm (fast jiggle) and long; a slow
 // press small, soft (slow sway) and short. Every boop also varies a little at random.
@@ -67,10 +67,10 @@ constexpr uint16_t noseWobbleDelayMs = 0;
 // edge has moved from the neutral mouth's, and squashes a little when an opening mouth pushes it up. Its wings (the
 // outer ends) lift or droop with the mouth's expression (the table in NoseState.cpp). Both move on a spring, so a
 // mouth snapping open pops the nose up past its mark and it settles back.
-constexpr float noseFollow = 0.3f;         // share of the mouth's movement
-constexpr float maxNoseShiftPx = 1.5f;     // either way, before the spring's overshoot
-constexpr float maxNoseMovePx = 1.8f;      // either way, with the overshoot
-constexpr float maxNoseWingsPx = 1.2f;     // how far the outer ends may lift or droop, with the overshoot
+constexpr float noseFollow = 0.45f;         // share of the mouth's movement
+constexpr float maxNoseShiftPx = 2.2f;     // either way, before the spring's overshoot
+constexpr float maxNoseMovePx = 2.6f;      // either way, with the overshoot
+constexpr float maxNoseWingsPx = 1.4f;     // how far the outer ends may lift or droop, with the overshoot
 constexpr float noseSpringHz = 5.0f;
 constexpr float noseSpringDamping = 0.4f;  // share of critical damping: about 25% overshoot
 constexpr float noseSquash = 0.1f;         // shorter (and half that wider) when pushed up noseSquashFullPx or more

@@ -12,7 +12,7 @@ the points linearly between neighbouring keys and rasterizes the result.
 
 | Rule | Detail |
 |---|---|
-| Canvas | Eye **32×18**, mouth **50×14**, nose **8×5** pixels, origin top-left, y down. Left-panel feature only; the firmware mirrors it. |
+| Canvas | Eye **32×18**, mouth **50×14**, nose **8×5** pixels, origin top-left, y down. Left-panel feature only; the firmware mirrors it. The firmware places this canvas at the feature's offset on the panel and draws only the box around the shape, so a shape may move past the canvas edges: only the panel's edges clip it. |
 | Shapes | Closed, filled cubic Bézier contours. Fill rule **non-zero**. White on black, no strokes. |
 | Topology | Every pose of a kind (eye, mouth) has the same contours, in the same order, with the same anchor counts: the Neutral pose's. The tool already enforces this. |
 | Contour order | Shapes sorted by name (e.g. `Cheek`, `Eye`), then sub-path order within the shape. Fixed per kind, the same in every header. |

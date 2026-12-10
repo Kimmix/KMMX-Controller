@@ -3,30 +3,41 @@
 #include "Renderer/GooglyEyeConfig.h"
 
 void Hub75DMA::drawEyePupil(const uint8_t* bitmap, int x, int y) {
+    colorEffects.setDrawingEye(true);
     drawBitmap(bitmap, googlyPupilWidth, googlyPupilHeight, googlyPupilOffsetX + x, googlyPupilOffsetY + y);
+    colorEffects.setDrawingEye(false);
 }
 
 void Hub75DMA::drawNose(const FacePose& frame) {
     if (!frame.shape) return;
-    // Into the taller nose canvas (noseMargin spare rows above and below), so it can move up and down.
-    FacePose padded = frame;
-    padded.dy += noseMargin;
-    const uint8_t* bitmap = rasterize(padded, noseTarget, noseWidth, noseCanvasHeight);
-    if (!bitmap) return;
-    lastNoseBitmap = bitmap;
-    drawBitmap(bitmap, noseWidth, noseCanvasHeight, noseOffsetX, noseOffsetY - noseMargin);
+    const DrawnFeature drawn = drawFeature(frame, noseTarget, noseOffsetX, noseOffsetY);
+    if (drawn.bitmap) lastNose = drawn;
 }
 
-const uint8_t* Hub75DMA::rasterize(const FacePose& frame, VectorTarget& target, int width, int height) {
-    if (target.valid && samePose(frame, target.drawn)) return target.buffers[target.back ^ 1];
+DrawnFeature Hub75DMA::drawFeature(const FacePose& frame, VectorTarget& target, int offsetX, int offsetY) {
+    FacePose placed = frame;
+    placed.dx += offsetX;
+    placed.dy += offsetY;
+    DrawnFeature drawn;
+    drawn.bitmap = rasterize(placed, target, drawn.box);
+    if (drawn.bitmap) drawBitmap(drawn.bitmap, drawn.box.width, drawn.box.height, drawn.box.x, drawn.box.y);
+    return drawn;
+}
+
+const uint8_t* Hub75DMA::rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box) {
+    if (target.valid && samePose(placed, target.drawn)) {
+        box = target.box;
+        return target.buffers[target.back ^ 1];
+    }
 #ifndef NDEBUG
     const uint32_t start = micros();
 #endif
     uint8_t* buffer = target.buffers[target.back];
-    if (!rasterizer.render(frame, buffer, width, height)) return nullptr;
+    if (!rasterizer.renderFitted(placed, buffer, panelResX, panelResY, box)) return nullptr;
     target.back ^= 1;
     target.valid = true;
-    target.drawn = frame;
+    target.drawn = placed;
+    target.box = box;
 #ifndef NDEBUG
     const uint32_t spent = micros() - start;
     rasterMicros += spent;
@@ -42,37 +53,43 @@ const uint8_t* Hub75DMA::rasterize(const FacePose& frame, VectorTarget& target, 
 }
 
 void Hub75DMA::drawEye(const FacePose& frame) {
-    if (frame.shape) {
-        const uint8_t* bitmap = rasterize(frame, eyeTarget, eyeWidth, eyeHeight);
-        if (!bitmap) return;
-        lastEyeBitmap = bitmap;
-        if (frame.dx == 0) {
-            drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
-            return;
-        }
+    colorEffects.setDrawingEye(true);
+    if (!frame.shape) {
+        lastEye = {frame.bitmap, {eyeOffsetX, eyeOffsetY, eyeWidth, eyeHeight}};
+        drawBitmap(frame.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+    } else if (frame.dx == 0) {
+        const DrawnFeature drawn = drawFeature(frame, eyeTarget, eyeOffsetX, eyeOffsetY);
+        if (drawn.bitmap) lastEye = drawn;
+    } else {
         // Looking sideways: the mirrored eye needs the opposite shift in its own coordinates.
-        FacePose right = frame;
-        right.dx = -frame.dx;
-        const uint8_t* rightBitmap = rasterize(right, rightEyeTarget, eyeWidth, eyeHeight);
-        drawBitmap(bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY, leftSide);
-        drawBitmap(rightBitmap ? rightBitmap : bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY, rightSide);
-        return;
+        FacePose placed = frame;
+        placed.dx += eyeOffsetX;
+        placed.dy += eyeOffsetY;
+        FacePose right = placed;
+        right.dx = eyeOffsetX - frame.dx;
+        DrawnFeature left, mirrored;
+        left.bitmap = rasterize(placed, eyeTarget, left.box);
+        mirrored.bitmap = rasterize(right, rightEyeTarget, mirrored.box);
+        if (!mirrored.bitmap) mirrored = left;
+        if (left.bitmap) {
+            lastEye = left;
+            drawBitmap(left.bitmap, left.box.width, left.box.height, left.box.x, left.box.y, leftSide);
+            drawBitmap(mirrored.bitmap, mirrored.box.width, mirrored.box.height, mirrored.box.x, mirrored.box.y, rightSide);
+        }
     }
-    lastEyeBitmap = frame.bitmap;  // Track last drawn eye bitmap
-    drawBitmap(frame.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+    colorEffects.setDrawingEye(false);
 }
 
 void Hub75DMA::drawMouth(const FacePose& frame) {
-    if (frame.shape) {
-        const uint8_t* bitmap = rasterize(frame, mouthTarget, mouthWidth, mouthHeight);
-        if (!bitmap) return;
-        lastMouthBitmap = bitmap;
-        lastMouthPose = frame;
-        drawBitmap(bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
+    if (!frame.shape) {
+        lastMouth = {frame.bitmap, {mouthOffsetX, mouthOffsetY, mouthWidth, mouthHeight}};
+        drawBitmap(frame.bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
         return;
     }
-    lastMouthBitmap = frame.bitmap;  // Track last drawn mouth bitmap
-    drawBitmap(frame.bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
+    const DrawnFeature drawn = drawFeature(frame, mouthTarget, mouthOffsetX, mouthOffsetY);
+    if (!drawn.bitmap) return;
+    lastMouth = drawn;
+    lastMouthPose = frame;
 }
 
 void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY, uint8_t sides) {

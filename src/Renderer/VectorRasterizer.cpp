@@ -56,12 +56,58 @@ RASTER_HOT bool VectorRasterizer::sample(const VectorClip& clip, float pose, flo
 }
 
 RASTER_HOT bool VectorRasterizer::render(const FacePose& pose, uint8_t* out, int w, int h) {
+    if (w <= 0 || h <= 0 || w > maxWidth || h > maxHeight) return false;
+    if (!prepare(pose)) return false;
+    width = w;
+    height = h;
+    fill(out);
+    return true;
+}
+
+RASTER_HOT bool VectorRasterizer::renderFitted(const FacePose& pose, uint8_t* out, int canvasWidth, int canvasHeight, RasterBox& box) {
+    if (canvasWidth <= 0 || canvasHeight <= 0 || canvasWidth > maxWidth || canvasHeight > maxHeight) return false;
+    if (!prepare(pose)) return false;
+    const int count = topology->anchorCount * 6;
+    // Plain compares: fminf/fmaxf are library calls (from flash on the ESP32) and would cost more than the raster.
+    float minX = points[0], maxX = points[0], minY = points[1], maxY = points[1];
+    for (int i = 2; i < count; i += 2) {
+        const float x = points[i], y = points[i + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+    // Clamped to the canvas before converting (no int overflow far off it); then int() truncation is floor for
+    // these non-negative values, and ceil is one more where it truncated.
+    if (minX < 0) minX = 0;
+    if (minY < 0) minY = 0;
+    if (maxX > canvasWidth) maxX = float(canvasWidth);
+    if (maxY > canvasHeight) maxY = float(canvasHeight);
+    const int x0 = int(minX), y0 = int(minY);
+    int x1 = int(maxX), y1 = int(maxY);
+    if (float(x1) < maxX) ++x1;
+    if (float(y1) < maxY) ++y1;
+    box = RasterBox();
+    if (x1 <= x0 || y1 <= y0) return true;
+    if (x0 || y0) {
+        for (int i = 0; i < count; i += 2) {
+            points[i] -= x0;
+            points[i + 1] -= y0;
+        }
+    }
+    width = x1 - x0;
+    height = y1 - y0;
+    fill(out);
+    box = {x0, y0, width, height};
+    return true;
+}
+
+RASTER_HOT bool VectorRasterizer::prepare(const FacePose& pose) {
     if (pose.shape == nullptr) return false;
     const VectorClip& clip = *pose.shape;
-    if (w <= 0 || h <= 0 || w > maxWidth || h > maxHeight) return false;
     if (clip.topology == nullptr || clip.topology->anchorCount > maxAnchors) return false;
-    const VectorTopology& topology = *clip.topology;
-    const int count = topology.anchorCount * 6;
+    topology = clip.topology;
+    const int count = topology->anchorCount * 6;
 
     // The pose's points, blended with the fading shape, then moved and scaled as a whole (affine: curves stay exact).
     const float keep = pose.from ? pose.fromWeight : 0;
@@ -76,14 +122,15 @@ RASTER_HOT bool VectorRasterizer::render(const FacePose& pose, uint8_t* out, int
             points[i + 1] = points[i + 1] * pose.scaleY + oy + pose.skewY * (x - pose.pivotX);
         }
     }
+    return true;
+}
 
-    width = w;
-    height = h;
+RASTER_HOT void VectorRasterizer::fill(uint8_t* out) {
     memset(cells, 0, sizeof(int32_t) * stride * height);
 
     const float* anchor = points;
-    for (uint8_t c = 0; c < topology.contourCount; ++c) {
-        const int n = topology.contourSizes[c];
+    for (uint8_t c = 0; c < topology->contourCount; ++c) {
+        const int n = topology->contourSizes[c];
         for (int i = 0; i < n; ++i) {
             const float* p = anchor + i * 6;
             const float* q = anchor + (i + 1 == n ? 0 : (i + 1) * 6);
@@ -106,7 +153,6 @@ RASTER_HOT bool VectorRasterizer::render(const FacePose& pose, uint8_t* out, int
             dst[x] = coverage > 255 ? 255 : uint8_t(coverage);
         }
     }
-    return true;
 }
 
 RASTER_HOT void VectorRasterizer::cubic(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) {

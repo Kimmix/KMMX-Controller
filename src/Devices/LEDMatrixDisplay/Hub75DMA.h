@@ -7,6 +7,13 @@
 #include "Renderer/Clip.h"
 #include "Renderer/VectorRasterizer.h"
 
+// A face feature as last drawn: its pixels (box.width * box.height) and where they sit on the left panel (the
+// right one mirrors it).
+struct DrawnFeature {
+    const uint8_t* bitmap = nullptr;
+    RasterBox box;
+};
+
 class Hub75DMA {
    private:
     bool ready = false;
@@ -19,26 +26,29 @@ class Hub75DMA {
     ColorEffects colorEffects = ColorEffects(panelResX, panelResY);
     uint8_t colorMode = 0;  // 0 = default gradient, 1 = spiral/vortex, etc.
 
-    // Last rendered bitmaps for OLED mirroring
-    const uint8_t* lastEyeBitmap = nullptr;
-    const uint8_t* lastMouthBitmap = nullptr;
+    // Last drawn features, for the OLED mirror and the nose (which follows the mouth)
+    DrawnFeature lastEye, lastMouth, lastNose;
     FacePose lastMouthPose;
-    const uint8_t* lastNoseBitmap = nullptr;
 
     // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
     // just finished as its last bitmap, for the OLED mirror (other core). The render task writes into that buffer
     // again two frames later, sooner than a slow OLED redraw ends, so the preview may show a torn pose: harmless.
+    // A pose is placed on the left panel (its feature's offset added) and rasterized only within the box around its
+    // shape, so it can move anywhere on the panel; the buffers hold the largest box, the whole panel.
     struct VectorTarget {
         uint8_t* buffers[2];
         uint8_t back = 0;
         bool valid = false;
         FacePose drawn;  // pose held by the published buffer
+        RasterBox box;   // where the published buffer sits
     };
+    static constexpr int canvasBytes = panelResX * panelResY;
+    static_assert(panelResX <= VectorRasterizer::maxWidth && panelResY <= VectorRasterizer::maxHeight, "panel over the rasterizer's canvas");
     VectorRasterizer rasterizer;
-    uint8_t eyeBuffers[2][eyeWidth * eyeHeight];
-    uint8_t rightEyeBuffers[2][eyeWidth * eyeHeight];
-    uint8_t mouthBuffers[2][mouthWidth * mouthHeight];
-    uint8_t noseBuffers[2][noseWidth * noseCanvasHeight];
+    uint8_t eyeBuffers[2][canvasBytes];
+    uint8_t rightEyeBuffers[2][canvasBytes];
+    uint8_t mouthBuffers[2][canvasBytes];
+    uint8_t noseBuffers[2][canvasBytes];
     VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
     // The right eye is the left one mirrored, rasterized on its own whenever the eye has a sideways shift (dx), since
     // both must move the same way on screen while the mirror would move them apart. The eye drift (faceDrift) keeps
@@ -47,8 +57,11 @@ class Hub75DMA {
     VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
     VectorTarget noseTarget = {{noseBuffers[0], noseBuffers[1]}};
 
-    // Rasterizes a vector pose (or reuses the published buffer if the pose hasn't changed); null on failure.
-    const uint8_t* rasterize(const FacePose& frame, VectorTarget& target, int width, int height);
+    // Rasterizes a vector pose placed on the panel (or reuses the published buffer if the pose hasn't changed);
+    // null on failure. `box`: where it sits, empty if it is wholly off the panel.
+    const uint8_t* rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box);
+    // Places a feature's pose on the panel at its offset and draws it on both sides; what was drawn, or nothing.
+    DrawnFeature drawFeature(const FacePose& frame, VectorTarget& target, int offsetX, int offsetY);
 
 #ifndef NDEBUG
     // Rasterizer timing, printed every few seconds in debug builds.
@@ -328,8 +341,7 @@ class Hub75DMA {
     void drawEyePupil(const uint8_t* bitmap, int x, int y);
 
     /**
-     * @brief Draws a nose clip pose (rasterized), in a canvas noseMargin rows taller above and below; bitmaps are
-     * ignored.
+     * @brief Draws a nose clip pose (rasterized); bitmaps are ignored.
      */
     void drawNose(const FacePose& frame);
 
@@ -339,17 +351,11 @@ class Hub75DMA {
      */
     void drawMouth(const FacePose& frame);
 
-    /**
-     * @brief Gets the last drawn eye bitmap pointer.
-     * @return Pointer to the last eye bitmap, or nullptr if none drawn yet
-     */
-    const uint8_t* getLastEyeBitmap() const { return lastEyeBitmap; }
-
-    /**
-     * @brief Gets the last drawn mouth bitmap pointer.
-     * @return Pointer to the last mouth bitmap, or nullptr if none drawn yet
-     */
-    const uint8_t* getLastMouthBitmap() const { return lastMouthBitmap; }
+    // The last drawn eye, mouth and nose (no bitmap before the first). Read from the other core by the OLED mirror:
+    // a copy may pair a bitmap with the box of the frame before. Harmless: every buffer holds the largest box.
+    const DrawnFeature& getLastEye() const { return lastEye; }
+    const DrawnFeature& getLastMouth() const { return lastMouth; }
+    const DrawnFeature& getLastNose() const { return lastNose; }
     // The last mouth clip pose drawn (which expression, how far in); no shape before the first.
     const FacePose& getLastMouthPose() const { return lastMouthPose; }
 
@@ -357,12 +363,6 @@ class Hub75DMA {
      * @brief Rasterizes a pose into a caller's buffer, outside the drawing (no cache, nothing drawn).
      */
     bool renderOffscreen(const FacePose& pose, uint8_t* out, int width, int height) { return rasterizer.render(pose, out, width, height); }
-
-    /**
-     * @brief Gets the last drawn nose bitmap pointer.
-     * @return Pointer to the last nose bitmap, or nullptr if none drawn yet
-     */
-    const uint8_t* getLastNoseBitmap() const { return lastNoseBitmap; }
 
     /**
      * @brief Draws a bitmap at specified coordinates, mirrored onto the second panel.

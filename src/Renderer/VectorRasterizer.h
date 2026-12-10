@@ -2,6 +2,11 @@
 #include <stdint.h>
 #include "Clip.h"
 
+// Where a fitted render landed in its canvas: top-left corner and size, in pixels. 0 x 0: nothing in the canvas.
+struct RasterBox {
+    int x = 0, y = 0, width = 0, height = 0;
+};
+
 /**
  * Draws a vector clip pose into an 8-bit coverage buffer, the same layout as a bitmap frame
  * (row-major, background 0, solid 255), so the display's bitmap path can draw it unchanged.
@@ -36,6 +41,14 @@ public:
      */
     static bool sample(const VectorClip& clip, float pose, float* out, float keep = 0);
 
+    /**
+     * Like render, but only into the pose's own box: the smallest whole-pixel box around its points (curve
+     * handles included, which bound the curves), clipped to a canvasWidth x canvasHeight canvas. Fills `out` with
+     * box.width * box.height bytes, so the work follows the shape's size, not the canvas's. A shape partly off the
+     * canvas is clipped; one wholly off it gives an empty box. False as for render.
+     */
+    bool renderFitted(const FacePose& pose, uint8_t* out, int canvasWidth, int canvasHeight, RasterBox& box);
+
 private:
     static constexpr int stride = maxWidth + 2;    // a line at the right edge writes up to two cells past it
     static constexpr float flatness = 0.02f;       // px a flattened curve may stray from the true curve
@@ -46,7 +59,10 @@ private:
     float points[maxAnchors * 6];  // the pose's interpolated anchors, in pixels
     int width = 0;
     int height = 0;
+    const VectorTopology* topology = nullptr;  // the prepared pose's
 
+    bool prepare(const FacePose& pose);  // the pose's points into `points`, moved and scaled
+    void fill(uint8_t* out);             // `points` into `out`, width x height
     void line(float x0, float y0, float x1, float y1);
     void span(int row, float xa, float xb, float d, float slope);
     void cubic(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3);
