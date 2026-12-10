@@ -346,8 +346,7 @@ class Hub75DMA {
     void drawNose(const FacePose& frame);
 
     /**
-     * @brief Draws a mouth frame: a clip pose (rasterized), or a bitmap.
-     * @param frame Frame to draw; a bitmap pointer converts implicitly
+     * @brief Draws a mouth clip pose (rasterized); bitmaps are ignored (there are no mouth bitmaps).
      */
     void drawMouth(const FacePose& frame);
 

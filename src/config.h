@@ -60,7 +60,11 @@ const uint8_t renderFrameMs = 8;               // Render frame period in ms (8 =
 const bool doubleBuffer = true;                // Enable double buffering for smoother animations
 const uint8_t minimumPixelBrightness = 40;      // Minimum pixel brightness threshold for drawing
 
-// --- Facial Feature Geometry (position and size in pixels) ---
+// --- Facial Feature Geometry (pixels) ---
+// Offset: where the top-left of the feature's art lands on the left panel (the right panel mirrors it).
+// Width x height: the size of the feature's artboard in the vector sheet (Faces.vectorcraft), so keep these in step
+// with it. They set pivots and the 32x18 heart and googly eye bitmaps; nothing is clipped to them: a shape can move
+// anywhere on the panel.
 // Nose
 const uint8_t noseWidth = 8;
 const uint8_t noseHeight = 5;

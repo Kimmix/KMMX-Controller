@@ -81,11 +81,7 @@ void Hub75DMA::drawEye(const FacePose& frame) {
 }
 
 void Hub75DMA::drawMouth(const FacePose& frame) {
-    if (!frame.shape) {
-        lastMouth = {frame.bitmap, {mouthOffsetX, mouthOffsetY, mouthWidth, mouthHeight}};
-        drawBitmap(frame.bitmap, mouthWidth, mouthHeight, mouthOffsetX, mouthOffsetY);
-        return;
-    }
+    if (!frame.shape) return;
     const DrawnFeature drawn = drawFeature(frame, mouthTarget, mouthOffsetX, mouthOffsetY);
     if (!drawn.bitmap) return;
     lastMouth = drawn;
