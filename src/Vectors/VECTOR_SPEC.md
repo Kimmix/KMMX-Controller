@@ -80,12 +80,12 @@ one-key clip (what the player shows before any clip plays):
 // eye topology - 32x18, contours: Cheek 9, Eye 30
 // Generated from Faces.vectorcraft
 
-static const uint8_t PROGMEM eyeContourSizes[] = {9, 30};
-static const VectorTopology eyeTopology = {eyeContourSizes, 2, 39};
+inline const uint8_t PROGMEM eyeContourSizes[] = {9, 30};
+inline const VectorTopology eyeTopology = {eyeContourSizes, 2, 39};
 
-static const int16_t PROGMEM eyeNeutralPoints[234] = {/* 39 anchors * 6 */};
-static const VectorKey eyeNeutralKeys[] = {{0, eyeNeutralPoints}};
-static const VectorClip eyeNeutralClip = {&eyeTopology, eyeNeutralKeys, 1, 1, 0};
+inline const int16_t PROGMEM eyeNeutralPoints[234] = {/* 39 anchors * 6 */};
+inline const VectorKey eyeNeutralKeys[] = {{0, eyeNeutralPoints}};
+inline const VectorClip eyeNeutralClip = {&eyeTopology, eyeNeutralKeys, 1, 1, 0};
 ```
 
 One header per clip, named after the clip (`eyeSmile.h`), including its kind's topology header:
@@ -96,14 +96,16 @@ One header per clip, named after the clip (`eyeSmile.h`), including its kind's t
 // Generated from Faces.vectorcraft
 #include "eyeTopology.h"
 
-static const int16_t PROGMEM eyeSmileKey1[234] = {/* ... */};
-static const VectorKey eyeSmileKeys[] = {{0, eyeNeutralPoints}, {127, eyeSmileKey1}};
-static const VectorClip eyeSmileClip = {&eyeTopology, eyeSmileKeys, 2, 128, 102};
+inline const int16_t PROGMEM eyeSmileKey1[234] = {/* ... */};
+inline const VectorKey eyeSmileKeys[] = {{0, eyeNeutralPoints}, {127, eyeSmileKey1}};
+inline const VectorClip eyeSmileClip = {&eyeTopology, eyeSmileKeys, 2, 128, 102};
 ```
 
 With an `eye/Smile loop` artboard the same clip would have 3 keys: `{0, Neutral}`, `{102, Smile}`, `{127, Smile loop}`.
 
 - Key 0 reuses `<kind>NeutralPoints` instead of a copy.
+- Every declaration is `inline const`, never `static const`: one shared copy for the whole firmware, so a clip's
+  address names it in any file (NoseState matches the mouth on screen by address) and flash holds each clip once.
 - Viseme headers in `mouth/viseme/` include `"../mouthTopology.h"`; `mouth/mouthVectors.h` includes them as
   `"viseme/mouthAH.h"`.
 - Limits the types impose (the tool enforces them): at most 255 anchors per contour, 255 contours and 255 keys per

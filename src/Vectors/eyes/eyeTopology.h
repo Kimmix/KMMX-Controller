@@ -2,10 +2,10 @@
 // eye topology - 32x18, contours: Cheek 9, Eye 30
 // Generated from Faces.vectorcraft
 
-static const uint8_t PROGMEM eyeContourSizes[] = {9, 30};
-static const VectorTopology eyeTopology = {eyeContourSizes, 2, 39};
+inline const uint8_t PROGMEM eyeContourSizes[] = {9, 30};
+inline const VectorTopology eyeTopology = {eyeContourSizes, 2, 39};
 
-static const int16_t PROGMEM eyeNeutralPoints[234] = {
+inline const int16_t PROGMEM eyeNeutralPoints[234] = {
     // Cheek
         32,   689,    32,   689,    32,   689,
          0,   736,     0,   736,     0,   736,
@@ -48,5 +48,5 @@ static const int16_t PROGMEM eyeNeutralPoints[234] = {
        672,   256,   672,   256,   672,   256,
        480,   195,   480,   195,   480,   195,
 };
-static const VectorKey eyeNeutralKeys[] = {{0, eyeNeutralPoints}};
-static const VectorClip eyeNeutralClip = {&eyeTopology, eyeNeutralKeys, 1, 1, 0};
+inline const VectorKey eyeNeutralKeys[] = {{0, eyeNeutralPoints}};
+inline const VectorClip eyeNeutralClip = {&eyeTopology, eyeNeutralKeys, 1, 1, 0};

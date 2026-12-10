@@ -28,7 +28,6 @@ struct Motion {
  * replaying one) while the face isn't neutral crossfades: the shape that was showing fades out over the new
  * clip's own movement, so one expression morphs straight into the next.
  *   play()   enter from neutral (frame 0) to the last frame, then loop or hold
- *   resume() keep entering from the current pose (e.g. after a cancelled exit)
  *   loop()   start the loop from the current pose
  *   exit()   return to neutral; atNeutral() once there
  *   glide() move to any pose and hold it, optionally after a delay (idle glances, blink, sleep, breathing)
@@ -41,7 +40,6 @@ public:
     explicit ClipPlayer(const Clip& rest) : rest(&rest) {}
 
     void play(const Clip& clip, const Motion& motion);
-    void resume();
     void loop();
     void exit();
     void glide(const Clip& clip, float targetPose, uint16_t ms, Curve curve = Curve::Smooth, uint16_t delayMs = 0);
@@ -87,6 +85,7 @@ private:
     uint16_t fadeMs = 0;  // 0 = no fade
     uint16_t fadeId = 0;
 
+    void resume();  // keep entering from the current pose (after steer lets go)
     void startMove(Phase next, float target, unsigned long ms, Curve curve, unsigned long delayMs = 0);
     void setClip(const Clip& next, uint16_t fadeMs = crossfadeMs);
     void fadeFromShowing(uint16_t ms);

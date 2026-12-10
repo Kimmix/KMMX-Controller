@@ -3,7 +3,7 @@
 // Generated from Faces.vectorcraft
 #include "mouthTopology.h"
 
-static const int16_t PROGMEM mouthEhKey1[300] = {
+inline const int16_t PROGMEM mouthEhKey1[300] = {
     // Mouth
        367,   702,   367,   702,   367,   702,
        405,   704,   405,   704,   405,   704,
@@ -56,5 +56,5 @@ static const int16_t PROGMEM mouthEhKey1[300] = {
        291,   655,   291,   655,   291,   655,
        253,   672,   253,   672,   253,   672,
 };
-static const VectorKey mouthEhKeys[] = {{0, mouthNeutralPoints}, {95, mouthEhKey1}};
-static const VectorClip mouthEhClip = {&mouthTopology, mouthEhKeys, 2, 96, 0};
+inline const VectorKey mouthEhKeys[] = {{0, mouthNeutralPoints}, {95, mouthEhKey1}};
+inline const VectorClip mouthEhClip = {&mouthTopology, mouthEhKeys, 2, 96, 0};

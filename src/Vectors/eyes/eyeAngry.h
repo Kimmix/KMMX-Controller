@@ -3,7 +3,7 @@
 // Generated from Faces.vectorcraft
 #include "eyeTopology.h"
 
-static const int16_t PROGMEM eyeAngryKey1[234] = {
+inline const int16_t PROGMEM eyeAngryKey1[234] = {
     // Cheek
         32,   690,    32,   690,    32,   690,
          1,   737,     1,   737,     1,   737,
@@ -46,5 +46,5 @@ static const int16_t PROGMEM eyeAngryKey1[234] = {
        596,   320,   596,   320,   596,   320,
        416,   256,   416,   256,   416,   256,
 };
-static const VectorKey eyeAngryKeys[] = {{0, eyeNeutralPoints}, {31, eyeAngryKey1}};
-static const VectorClip eyeAngryClip = {&eyeTopology, eyeAngryKeys, 2, 32, 0};
+inline const VectorKey eyeAngryKeys[] = {{0, eyeNeutralPoints}, {31, eyeAngryKey1}};
+inline const VectorClip eyeAngryClip = {&eyeTopology, eyeAngryKeys, 2, 32, 0};

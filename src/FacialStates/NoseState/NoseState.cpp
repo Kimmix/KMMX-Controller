@@ -32,24 +32,22 @@ void NoseState::update() {
     const float dt = last ? (now - last) / 1000.0f : 0;
     last = now;
     jelly.update(now);
-    FacePose pose = player.update();
-    if (pose.shape) {
-        const float moved = clamped(quantized(shift.step(shiftTarget(), noseSpringHz, noseSpringDamping, dt)), maxNoseMovePx);
-        const float wingTarget = wingsTarget(display->getLastMouthPose()) + approach * noseScrunchWingsPx;
-        const float lift = clamped(quantized(wings.step(wingTarget, noseSpringHz, noseSpringDamping, dt)), maxNoseWingsPx);
-        // Shorter about its top (the bottom gives way) and a little wider: pushed up by the mouth, or wincing at a
-        // boop. All about the seam, so the two halves never pull apart. The jelly wobble rides on top, about the
-        // nose's middle.
-        const float pushed = moved < 0 ? noseSquash * fminf(1, -moved / noseSquashFullPx) : 0;
-        const float squash = fminf(maxNoseSquash, pushed + quantized(approach) * noseScrunch);
-        if (moved != 0 || lift != 0 || squash != 0 || jelly.amount() != 0) {
-            pose.pivotX = noseWidth;
-            pose.pivotY = 0;
-            pose.scaleX *= (1 + squash * 0.5f) * jelly.scaleX();
-            pose.scaleY *= (1 - squash) * jelly.scaleY();
-            pose.dy += noseHeight / 2.0f * (1 - jelly.scaleY()) + moved;
-            pose.skewY = lift / noseWidth;  // the outer end (x = 0) rises by `lift`, the seam stays put
-        }
+    FacePose pose(noseNeutralClip, 0);
+    const float moved = clamped(quantized(shift.step(shiftTarget(), noseSpringHz, noseSpringDamping, dt)), maxNoseMovePx);
+    const float wingTarget = wingsTarget(display->getLastMouthPose()) + approach * noseScrunchWingsPx;
+    const float lift = clamped(quantized(wings.step(wingTarget, noseSpringHz, noseSpringDamping, dt)), maxNoseWingsPx);
+    // Shorter about its top (the bottom gives way) and a little wider: pushed up by the mouth, or wincing at a
+    // boop. All about the seam, so the two halves never pull apart. The jelly wobble rides on top, about the
+    // nose's middle.
+    const float pushed = moved < 0 ? noseSquash * fminf(1, -moved / noseSquashFullPx) : 0;
+    const float squash = fminf(maxNoseSquash, pushed + quantized(approach) * noseScrunch);
+    if (moved != 0 || lift != 0 || squash != 0 || jelly.amount() != 0) {
+        pose.pivotX = noseWidth;
+        pose.pivotY = 0;
+        pose.scaleX *= (1 + squash * 0.5f) * jelly.scaleX();
+        pose.scaleY *= (1 - squash) * jelly.scaleY();
+        pose.dy += noseHeight / 2.0f * (1 - jelly.scaleY()) + moved;
+        pose.skewY = lift / noseWidth;  // the outer end (x = 0) rises by `lift`, the seam stays put
     }
     display->drawNose(pose);
 }

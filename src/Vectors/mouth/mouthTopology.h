@@ -2,10 +2,10 @@
 // mouth topology - 50x14, contours: Mouth 50
 // Generated from Faces.vectorcraft
 
-static const uint8_t PROGMEM mouthContourSizes[] = {50};
-static const VectorTopology mouthTopology = {mouthContourSizes, 1, 50};
+inline const uint8_t PROGMEM mouthContourSizes[] = {50};
+inline const VectorTopology mouthTopology = {mouthContourSizes, 1, 50};
 
-static const int16_t PROGMEM mouthNeutralPoints[300] = {
+inline const int16_t PROGMEM mouthNeutralPoints[300] = {
     // Mouth
        224,   258,   224,   258,   224,   258,
        194,   288,   194,   288,   194,   288,
@@ -58,5 +58,5 @@ static const int16_t PROGMEM mouthNeutralPoints[300] = {
         64,   208,    64,   208,    64,   208,
         90,   246,    90,   246,    90,   246,
 };
-static const VectorKey mouthNeutralKeys[] = {{0, mouthNeutralPoints}};
-static const VectorClip mouthNeutralClip = {&mouthTopology, mouthNeutralKeys, 1, 1, 0};
+inline const VectorKey mouthNeutralKeys[] = {{0, mouthNeutralPoints}};
+inline const VectorClip mouthNeutralClip = {&mouthTopology, mouthNeutralKeys, 1, 1, 0};

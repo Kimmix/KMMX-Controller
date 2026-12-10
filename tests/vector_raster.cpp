@@ -288,8 +288,8 @@ static void neutralStart() {
     std::vector<uint8_t> neutral(50 * 14), got(50 * 14);
     for (const Named& c : clips) {
         const VectorClip& n = c.w == 32 ? eyeNeutralClip : c.w == 50 ? mouthNeutralClip : noseNeutralClip;
-        raster.render(n, 0, neutral.data(), c.w, c.h);
-        raster.render(*c.clip, 0, got.data(), c.w, c.h);
+        assert(raster.render(n, 0, neutral.data(), c.w, c.h));
+        assert(raster.render(*c.clip, 0, got.data(), c.w, c.h));
         assert(std::equal(got.begin(), got.begin() + c.w * c.h, neutral.begin()));
     }
 }

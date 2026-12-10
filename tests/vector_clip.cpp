@@ -12,8 +12,12 @@
 
 static unsigned long now = 0;
 unsigned long millis() { return now; }
+const VectorClip* eyeSmileClipInAnotherFile();  // clip_identity.cpp
 
 int main() {
+    // One copy of each clip across files: NoseState finds the mouth's expression by its clip's address.
+    assert(eyeSmileClipInAnotherFile() == &eyeSmileClip);
+
     // The generated clip keeps its frame timeline.
     assert(eyeSmileClip.frameCount == 128 && eyeSmileClip.loopStart == 102 && eyeSmileClip.last() == 127);
     assert(eyeNeutralClip.last() == 0);

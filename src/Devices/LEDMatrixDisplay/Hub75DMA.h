@@ -26,8 +26,8 @@ class Hub75DMA {
     const uint8_t* lastNoseBitmap = nullptr;
 
     // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
-    // just finished as its last bitmap, so the OLED mirror (other core) reads a finished buffer: the render
-    // task only writes into it again one frame later.
+    // just finished as its last bitmap, for the OLED mirror (other core). The render task writes into that buffer
+    // again two frames later, sooner than a slow OLED redraw ends, so the preview may show a torn pose: harmless.
     struct VectorTarget {
         uint8_t* buffers[2];
         uint8_t back = 0;
@@ -40,8 +40,9 @@ class Hub75DMA {
     uint8_t mouthBuffers[2][mouthWidth * mouthHeight];
     uint8_t noseBuffers[2][noseWidth * noseCanvasHeight];
     VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
-    // The right eye is the left one mirrored; it is rasterized on its own only when the eyes look sideways,
-    // since both must move the same way on screen while the mirror would move them apart.
+    // The right eye is the left one mirrored, rasterized on its own whenever the eye has a sideways shift (dx), since
+    // both must move the same way on screen while the mirror would move them apart. The eye drift (faceDrift) keeps
+    // dx off zero, so in practice that is every frame: two eye rasters per frame.
     VectorTarget rightEyeTarget = {{rightEyeBuffers[0], rightEyeBuffers[1]}};
     VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
     VectorTarget noseTarget = {{noseBuffers[0], noseBuffers[1]}};

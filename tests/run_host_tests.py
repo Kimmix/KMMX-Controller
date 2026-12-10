@@ -14,14 +14,14 @@ env['PATH'] = str(Path(args.compiler).resolve().parent) + os.pathsep + env.get('
 with tempfile.TemporaryDirectory() as temporary:
     def run(name, sources, includes=()):
         executable = Path(temporary) / (name + '.exe')
-        subprocess.run([args.compiler, '-std=c++14', *includes, *map(str, sources), '-o', str(executable)], check=True, env=env, cwd=root)
+        subprocess.run([args.compiler, '-std=c++17', *includes, *map(str, sources), '-o', str(executable)], check=True, env=env, cwd=root)
         subprocess.run([str(executable)], check=True, env=env)
         print(name + ' passed', flush=True)
     run('viseme_scores', ['tests/viseme_scores.cpp', 'src/Renderer/VisemeCore.cpp'])
     run('fan_pwm', ['tests/fan_pwm.cpp', 'src/Devices/Fan/Fan.cpp'], ['-Itests/host', '-Isrc'])
     run('boop', ['tests/boop.cpp', 'src/Renderer/Boop.cpp'], ['-Itests/host', '-Isrc'])
     run('vector_raster', ['tests/vector_raster.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Isrc'])
-    run('vector_clip', ['tests/vector_clip.cpp', 'src/Renderer/ClipPlayer.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Itests/host', '-Isrc'])
+    run('vector_clip', ['tests/vector_clip.cpp', 'tests/clip_identity.cpp', 'src/Renderer/ClipPlayer.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Itests/host', '-Isrc'])
     run('face_motion', ['tests/face_motion.cpp', 'src/Renderer/FaceMotion.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Isrc'])
     display = (root / 'src/Devices/LEDMatrixDisplay/Hub75DMA.cpp').read_text()
     constructor = display[display.index('    ready = matrix->begin()'):display.index('int Hub75DMA::getRefreshRate()')]
