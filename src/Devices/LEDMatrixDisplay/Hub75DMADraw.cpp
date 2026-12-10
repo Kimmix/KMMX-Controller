@@ -52,28 +52,38 @@ const uint8_t* Hub75DMA::rasterize(const FacePose& placed, VectorTarget& target,
     return buffer;
 }
 
-void Hub75DMA::drawEye(const FacePose& frame) {
+void Hub75DMA::drawEyes(const FacePose& left, const FacePose& rightEye) {
+    if (!left.shape) {
+        lastEyeShift = EyeShift();
+        colorEffects.setEyeShift(0, 0, 0);
+        colorEffects.setDrawingEye(true);
+        lastEye = {left.bitmap, {eyeOffsetX, eyeOffsetY, eyeWidth, eyeHeight}};
+        drawBitmap(left.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
+        colorEffects.setDrawingEye(false);
+        return;
+    }
+    // On screen the right eye's own canvas is mirrored: its mirroredDx (toward the snout) moves it left.
+    lastEyeShift = {left.dx + left.mirroredDx, rightEye.dx - rightEye.mirroredDx, left.dy};
+    colorEffects.setEyeShift(int(lroundf(lastEyeShift.leftX)), int(lroundf(lastEyeShift.rightX)), int(lroundf(lastEyeShift.y)));
     colorEffects.setDrawingEye(true);
-    if (!frame.shape) {
-        lastEye = {frame.bitmap, {eyeOffsetX, eyeOffsetY, eyeWidth, eyeHeight}};
-        drawBitmap(frame.bitmap, eyeWidth, eyeHeight, eyeOffsetX, eyeOffsetY);
-    } else if (frame.dx == 0) {
-        const DrawnFeature drawn = drawFeature(frame, eyeTarget, eyeOffsetX, eyeOffsetY);
+    if (left.dx == 0 && samePose(left, rightEye)) {
+        const DrawnFeature drawn = drawFeature(left, eyeTarget, eyeOffsetX, eyeOffsetY);
         if (drawn.bitmap) lastEye = drawn;
     } else {
-        // Looking sideways: the mirrored eye needs the opposite shift in its own coordinates.
-        FacePose placed = frame;
+        // Looking sideways or winking: the mirrored eye has its own raster, with the opposite shift in its own canvas.
+        FacePose placed = left;
         placed.dx += eyeOffsetX;
         placed.dy += eyeOffsetY;
-        FacePose right = placed;
-        right.dx = eyeOffsetX - frame.dx;
-        DrawnFeature left, mirrored;
-        left.bitmap = rasterize(placed, eyeTarget, left.box);
+        FacePose right = rightEye;
+        right.dx = eyeOffsetX - rightEye.dx;
+        right.dy += eyeOffsetY;
+        DrawnFeature drawnLeft, mirrored;
+        drawnLeft.bitmap = rasterize(placed, eyeTarget, drawnLeft.box);
         mirrored.bitmap = rasterize(right, rightEyeTarget, mirrored.box);
-        if (!mirrored.bitmap) mirrored = left;
-        if (left.bitmap) {
-            lastEye = left;
-            drawBitmap(left.bitmap, left.box.width, left.box.height, left.box.x, left.box.y, leftSide);
+        if (!mirrored.bitmap) mirrored = drawnLeft;
+        if (drawnLeft.bitmap) {
+            lastEye = drawnLeft;
+            drawBitmap(drawnLeft.bitmap, drawnLeft.box.width, drawnLeft.box.height, drawnLeft.box.x, drawnLeft.box.y, leftSide);
             drawBitmap(mirrored.bitmap, mirrored.box.width, mirrored.box.height, mirrored.box.x, mirrored.box.y, rightSide);
         }
     }

@@ -233,6 +233,7 @@ void ColorEffects::modeDualSpiral(uint8_t lightness, int row, int col, uint8_t& 
     }
 
     // Pixel is in eye region - apply the spiral effect
+    eyeLookup(row, col);
     // Angle and distance from the nearest eye center (precomputed tables)
     const float angle = angleAt(row, col);
     const float distance = distanceAt(row, col);
@@ -290,6 +291,7 @@ void ColorEffects::modeDualCircle(uint8_t lightness, int row, int col, uint8_t& 
     }
 
     // Pixel is in eye region - apply the circle effect
+    eyeLookup(row, col);
     // Distance from the nearest eye center (precomputed table)
     const float distance = distanceAt(row, col);
 

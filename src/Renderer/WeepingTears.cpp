@@ -54,10 +54,12 @@ void WeepingTears::spawnTearInStream(uint8_t streamId) {
     uint8_t startIdx = streamId * tearsPerStream;
     uint8_t endIdx = startIdx + tearsPerStream;
 
+    // From where the eye is now; a falling tear has left the eye and keeps its own path.
+    const EyeShift& eye = display->getEyeShift();
     for (uint8_t i = startIdx; i < endIdx; i++) {
         if (!tears[i].active) {
-            tears[i].xpos = streams[streamId].xpos;
-            tears[i].ypos = eyeOffsetY + eyeHeight - 4;
+            tears[i].xpos = streams[streamId].xpos + (streamId == 0 ? eye.leftX : eye.rightX);
+            tears[i].ypos = eyeOffsetY + eyeHeight - 4 + eye.y;
             getRandomTearDimensions(tears[i].width, tears[i].height);
             tears[i].brightness = calculateBrightness();
             tears[i].velocityy = 0.4f + (intensityLevel * 0.3f);

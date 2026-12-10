@@ -49,6 +49,8 @@ class EyeState {
     void wobble(const WobbleStyle& style);
     // How close a boop hand is, smoothed: 0 = none, 1 = at the closest boop distance (or touching).
     float boopCloseness() const { return motion.closeness(); }
+    // Pixels the eyes lag behind a head nod (+ = down), for the mouth and nose to follow in part.
+    float headNod() const { return motion.nod(); }
 
    private:
     Hub75DMA* display;
@@ -80,12 +82,17 @@ class EyeState {
     uint8_t blinkCount = 0;
     unsigned long blinkResumeAt = 0;  // non-zero while paused between double-blink halves
 
+    // Wink: one eye closes while idle (instead of a blink); 0 = not winking
+    unsigned long winkStart = 0;
+    bool winkRight = false;
+
     // Sleep: eyes close over fullSleepCloseMs
     unsigned long startSleepTime;
     unsigned long nextSleepStep = 0;
 
     void applyState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs);
     void draw(FacePose pose);
+    void drawWink(const FacePose& open);
     void idleFace();
     void updateIdleLook();
     void checkAndTriggerBlink();

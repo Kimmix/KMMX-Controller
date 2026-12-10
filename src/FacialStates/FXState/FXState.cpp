@@ -67,8 +67,11 @@ void FXState::flyingHeartState() {
 void FXState::blushingState() {
     const int blushOffsetX = 27;
     const int blushOffsetY = 12;
-    display->drawBitmap(blushingFX, 14, 5, blushOffsetX, blushOffsetY, 255, 0, 0);
-    display->drawBitmap(blushingFX, 14, 5, panelResX + (panelResX - blushOffsetX - 14), blushOffsetY, 255, 0, 0);
+    // Under each eye, wherever it has moved
+    const EyeShift& eye = display->getEyeShift();
+    const int y = blushOffsetY + int(lroundf(eye.y));
+    display->drawBitmap(blushingFX, 14, 5, blushOffsetX + int(lroundf(eye.leftX)), y, 255, 0, 0);
+    display->drawBitmap(blushingFX, 14, 5, panelResX + (panelResX - blushOffsetX - 14) + int(lroundf(eye.rightX)), y, 255, 0, 0);
 }
 
 void FXState::weepingTearsState() {

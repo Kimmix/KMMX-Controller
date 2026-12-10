@@ -49,6 +49,7 @@ void NoseState::update() {
         pose.dy += noseHeight / 2.0f * (1 - jelly.scaleY()) + moved;
         pose.skewY = lift / noseWidth;  // the outer end (x = 0) rises by `lift`, the seam stays put
     }
+    pose.dy += nod;
     display->drawNose(pose);
 }
 

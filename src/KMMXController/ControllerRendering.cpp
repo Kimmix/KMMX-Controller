@@ -61,7 +61,10 @@ void KMMXController::renderTask(void* parameter) {
         if (ctrl->slotMachine.isEnabled()) {
             ctrl->slotMachine.render();
         } else {
+            // The eyes update last, so the mouth and nose take their nod from the frame before: 8 ms, unseen.
+            ctrl->mouthState.setNod(ctrl->eyeState.headNod() * FaceMotionConfig::mouthNod);
             ctrl->mouthState.update();
+            ctrl->noseState.setNod(ctrl->eyeState.headNod() * FaceMotionConfig::noseNod);
             ctrl->noseState.setApproach(ctrl->eyeState.boopCloseness());
             ctrl->noseState.update();  // after the mouth: it follows the mouth's top edge
             ctrl->eyeState.update();

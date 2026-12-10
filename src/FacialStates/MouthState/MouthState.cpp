@@ -77,6 +77,7 @@ void MouthState::draw(FacePose pose) {
         pose.pivotY = mouthHeight / 2.0f;
         jelly.apply(pose);
     }
+    pose.dy += nod;
     display->drawMouth(pose);
 }
 

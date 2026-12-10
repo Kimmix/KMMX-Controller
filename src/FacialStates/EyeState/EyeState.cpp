@@ -164,6 +164,7 @@ void EyeState::setState(EyeStateEnum newState, bool isPersistent, unsigned long 
 void EyeState::applyState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs) {
     if (newState != EyeStateEnum::BOOP) boopCompleted = false;
     blinkResumeAt = 0;
+    winkStart = 0;
     idleLook = 0;
 
     if (const Expression* expression = findExpression(newState)) {
@@ -225,7 +226,12 @@ void EyeState::releaseBoop(unsigned long durationMs) {
 // ---------------- Idle ----------------
 
 void EyeState::idleFace() {
-    draw(player.update());
+    const FacePose open = player.update();
+    if (winkStart) {
+        drawWink(open);
+        return;
+    }
+    draw(open);
     updateIdleLook();
     checkAndTriggerBlink();
 }
@@ -285,6 +291,13 @@ void EyeState::checkAndTriggerBlink() {
     while (pick >= blinkWeights[speed]) pick -= blinkWeights[speed++];
     blinkMs = blinkSpeeds[speed];
 
+    // Now and then a wink instead: the idle face carries it, no state change
+    if (esp_random() % 100 < FaceMotionConfig::winkChancePercent) {
+        winkStart = millis();
+        winkRight = esp_random() & 1;
+        return;
+    }
+
     shouldDoubleBlink = (esp_random() % 100) < 10;
     blinkCount = 0;
     blinkResumeAt = 0;
@@ -332,6 +345,30 @@ void EyeState::blink() {
     blinkCount = 0;
     shouldDoubleBlink = false;
     currentState = EyeStateEnum::IDLE;
+}
+
+// ---------------- Wink ----------------
+
+void EyeState::drawWink(const FacePose& open) {
+    using namespace FaceMotionConfig;
+    const unsigned long t = millis() - winkStart;
+    auto smooth = [](float x) { return x * x * (3 - 2 * x); };
+    float closed;  // 0 = open, 1 = shut
+    if (t < winkCloseMs) closed = smooth(float(t) / winkCloseMs);
+    else if (t < winkCloseMs + winkHoldMs) closed = 1;
+    else if (t < winkCloseMs + winkHoldMs + winkOpenMs) closed = 1 - smooth(float(t - winkCloseMs - winkHoldMs) / winkOpenMs);
+    else {
+        winkStart = 0;
+        draw(open);
+        return;
+    }
+    // The blink clip starts from the neutral pose, which is where an idle wink starts
+    FacePose shut(eyeBlinkClip, closed * eyeBlinkClip.last());
+    FacePose squint(eyeBlinkClip, closed * winkOtherShare * eyeBlinkClip.last());
+    motion.apply(shut);
+    motion.apply(squint);
+    if (winkRight) display->drawEyes(squint, shut);
+    else display->drawEyes(shut, squint);
 }
 
 // ---------------- Sleep ----------------

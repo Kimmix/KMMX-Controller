@@ -65,6 +65,14 @@ void FaceMotion::update(const SensorData& sensors, bool idle, unsigned long now)
                     2 * squashDamping * omega * squashSpeed) * dt;
     squashAmount = clampf(squashAmount + squashSpeed * dt, -maxSquash, maxSquash);
 
+    // Head turns and nods: the eyes lag against the rotation, on a spring.
+    const auto lag = [&](float rate, float pxPerRadS, float limit) {
+        if (!isfinite(rate) || fabsf(rate) <= headDeadband) return 0.0f;
+        return clampf(-(rate - copysignf(headDeadband, rate)) * pxPerRadS, -limit, limit);
+    };
+    turning.step(lag(turnSign * sensors.gyroY, turnPxPerRadS, maxTurnPx), headSpringHz, headSpringDamping, dt);
+    nodding.step(lag(nodSign * sensors.gyroX, nodPxPerRadS, maxNodPx), headSpringHz, headSpringDamping, dt);
+
     // Boop: follow the hand in quickly, drift back apart more slowly.
     const float approachTau = approachTarget > approachNow ? approachSec : approachReturnSec;
     approachNow += (approachTarget - approachNow) * (dt > 0 ? 1 - expf(-dt / approachTau) : 0);
@@ -158,13 +166,18 @@ float FaceMotion::gazeX() const { return clampf(tiltX + glanceX, -maxGazePx, max
 
 float FaceMotion::lift() const { return clampf(tiltLift + glanceLiftNow, -maxLift, maxLift); }
 
+float FaceMotion::rise() const {
+    const float share = lift() / maxLift;
+    return share * (share > 0 ? maxRisePx : maxDropPx);
+}
+
 void FaceMotion::apply(FacePose& pose) const {
     if (!pose.shape) return;
     pose.pivotX = pivotX;
     pose.pivotY = pivotY;
     const Drift drift = faceDrift(last);
-    pose.dx += gazeX() + drift.x;
-    pose.dy += drift.y;
+    pose.dx += gazeX() + drift.x + turn();
+    pose.dy += drift.y - rise() + nod();
     pose.mirroredDx += approach();
     pose.scaleY *= (1 + lift() + breath) * (1 - squashAmount);
     pose.scaleX *= 1 + squashAmount * 0.5f;

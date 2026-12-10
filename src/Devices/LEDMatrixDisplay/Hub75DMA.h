@@ -14,6 +14,11 @@ struct DrawnFeature {
     RasterBox box;
 };
 
+// How far each eye has moved on screen from where its art rests, in pixels (+ = right, down); 0 for a bitmap eye.
+struct EyeShift {
+    float leftX = 0, rightX = 0, y = 0;
+};
+
 class Hub75DMA {
    private:
     bool ready = false;
@@ -28,6 +33,7 @@ class Hub75DMA {
 
     // Last drawn features, for the OLED mirror and the nose (which follows the mouth)
     DrawnFeature lastEye, lastMouth, lastNose;
+    EyeShift lastEyeShift;
     FacePose lastMouthPose;
 
     // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
@@ -324,7 +330,12 @@ class Hub75DMA {
      * @brief Draws an eye frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawEye(const FacePose& frame);
+    void drawEye(const FacePose& frame) { drawEyes(frame, frame); }
+    // Draws each eye from its own pose (a wink), both in the left eye's coordinates: dx moves an eye the same way on
+    // screen for either side. A bitmap left pose draws the bitmap on both sides.
+    void drawEyes(const FacePose& left, const FacePose& right);
+    // How far the eyes last drawn have moved, for effects that follow them (tears, blush).
+    const EyeShift& getEyeShift() const { return lastEyeShift; }
 
     /**
      * @brief Draws an eye pupil bitmap at specified coordinates.

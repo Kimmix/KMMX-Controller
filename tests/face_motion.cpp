@@ -49,6 +49,48 @@ int main() {
         assert(std::fabs(motion.squash()) < 1e-3);
     }
 
+    // Vertical gaze moves the eye: up to maxRisePx looking up, maxDropPx looking down, and onto the pose.
+    {
+        FaceMotion motion(14, 18);
+        unsigned long now = run(motion, level(0, -9.81f * tiltSignY), false, 0, 2000);  // all the way up
+        assert(std::fabs(motion.rise() - maxRisePx) < 1e-4f);
+        now = run(motion, level(0, 9.81f * tiltSignY), false, now, 2000);  // all the way down
+        assert(std::fabs(motion.rise() + maxDropPx) < 1e-4f);
+        static const VectorClip clip = {};
+        FacePose pose(clip, 0);
+        motion.apply(pose);
+        assert(std::fabs(pose.dy - (faceDrift(now - 8).y + maxDropPx)) < 1e-4f);
+    }
+
+    // Head turns and nods: the eyes lag against the rotation, capped, ignore gyro noise, and swing back past
+    // centre when it stops, then settle exactly.
+    {
+        FaceMotion motion(14, 18);
+        SensorData turning = level();
+        turning.gyroY = 2.0f / turnSign;  // a brisk turn
+        unsigned long now = run(motion, turning, false, 0, 1500);
+        assert(std::fabs(motion.turn() + (2.0f - headDeadband) * turnPxPerRadS) < 0.02f && motion.nod() == 0);
+        float past = 0;
+        for (int i = 0; i < 100; ++i) {
+            now = run(motion, level(), false, now, 8);
+            past = std::fmax(past, motion.turn());
+        }
+        assert(past > 0.05f);  // swung back past centre
+        now = run(motion, level(), false, now, 3000);
+        assert(motion.turn() == 0);
+        turning.gyroY = 50 / turnSign;
+        now = run(motion, turning, false, now, 1500);
+        assert(std::fabs(motion.turn() + maxTurnPx) < 0.02f);
+        SensorData noise = level();
+        noise.gyroX = noise.gyroY = headDeadband * 0.9f;
+        now = run(motion, noise, false, now, 3000);
+        assert(motion.turn() == 0 && motion.nod() == 0);
+        SensorData nodding = level();
+        nodding.gyroX = -1.0f / nodSign;
+        now = run(motion, nodding, false, now, 1500);
+        assert(std::fabs(motion.nod() - (1.0f - headDeadband) * nodPxPerRadS) < 0.02f);
+    }
+
     // A jolt squashes the eye, it wobbles back, and stays within maxSquash.
     {
         FaceMotion motion(14, 18);

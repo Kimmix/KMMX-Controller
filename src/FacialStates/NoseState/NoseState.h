@@ -24,6 +24,8 @@ class NoseState {
     void wobble(const WobbleStyle& style);
     // How close a boop hand is: 0 = none, 1 = closest (EyeState::boopCloseness, already smoothed).
     void setApproach(float closeness) { approach = closeness; }
+    // Pixels the nose lags behind a head nod (+ = down): a share of the eyes' (FaceMotion::nod).
+    void setNod(float px) { nod = px; }
 
    private:
     Hub75DMA* display;
@@ -32,6 +34,7 @@ class NoseState {
     Spring shift;           // pixels, + = down
     Spring wings;           // pixels the outer ends rise, + = up
     float approach = 0;
+    float nod = 0;
     unsigned long last = 0;
 
     float shiftTarget();

@@ -14,6 +14,30 @@ constexpr float tiltLift = 0.14f;      // vertical gaze: taller (up) or shorter 
 constexpr float maxGazePx = 5.0f;      // tilt and glances together
 constexpr float maxLift = 0.12f;
 constexpr float gazeFollowSec = 0.15f;  // how quickly the gaze follows a tilt
+// Vertical gaze moves the eyes as well as stretching them: all the way up (maxLift) raises them maxRisePx, all the
+// way down lowers them maxDropPx (less room below, where the mouth starts).
+constexpr float maxRisePx = 2.5f, maxDropPx = 1.5f;
+
+// Head turns and nods (gyro): the eyes lag behind a quick turn on a spring and swing back past centre when it stops,
+// so the face reads as having depth. Nods move the nose and mouth too, less the lower they sit. Turns move only the
+// eyes: the mouth and nose span the seam, where each panel mirrors the other, so sliding them sideways would split
+// them. Flip a sign if the eyes swing the wrong way on the suit.
+constexpr float turnSign = 1.0f;          // gyro Y: the head's up axis (gravity lies along -Y when upright)
+constexpr float nodSign = 1.0f;           // gyro X: the panel's sideways axis
+constexpr float turnPxPerRadS = 1.5f;     // lag per rad/s of turning
+constexpr float maxTurnPx = 4.0f;
+constexpr float nodPxPerRadS = 1.0f;
+constexpr float maxNodPx = 1.5f;
+constexpr float headDeadband = 0.15f;     // rad/s of gyro noise and drift to ignore
+constexpr float headSpringHz = 3.0f;
+constexpr float headSpringDamping = 0.45f;  // share of critical damping: swings back past centre a little
+constexpr float noseNod = 0.4f, mouthNod = 0.25f;  // shares of the eyes' nod (the nose adds a little more by
+                                                   // following the mouth)
+
+// Wink: now and then a blink closes only one eye, holds it, and the other eye squints a little.
+constexpr uint8_t winkChancePercent = 8;   // of idle blinks
+constexpr uint16_t winkCloseMs = 110, winkHoldMs = 260, winkOpenMs = 190;
+constexpr float winkOtherShare = 0.15f;    // how far the open eye closes, as a share of a blink
 
 // Idle glances: small quick eye movements every few seconds, half of them back to centre.
 constexpr uint16_t glanceMinMs = 1000, glanceMaxMs = 3000;
@@ -140,9 +164,9 @@ private:
  * Whole-shape movement layered on the eye clips, so the face looks alive between expressions: gaze that
  * follows head tilt and makes small glances while idle, a slow breathing stretch, squash and stretch on
  * bumps, a slow drift (faceDrift), and for a boop: the eyes drifting together as a hand closes in, then a jelly
- * wobble. Horizontal gaze
- * moves the shape; vertical gaze, breathing, squash and wobble scale it about the pivot (the bottom of the eye),
- * so the eye stays planted on its lower edge.
+ * wobble, and lag behind head turns and nods. Gaze and head motion move the shape (vertical gaze also stretches it);
+ * breathing, squash and wobble scale it about the pivot (the bottom of the eye), so the eye stays planted on its
+ * lower edge.
  */
 class FaceMotion {
 public:
@@ -160,6 +184,9 @@ public:
 
     float gazeX() const;     // pixels, + = toward the canvas's right
     float lift() const;      // share of height, + = taller (looking up)
+    float rise() const;      // pixels the vertical gaze raises the eyes, + = up
+    float turn() const { return turning.value; }  // pixels the eyes lag behind a head turn, + = toward the canvas's right
+    float nod() const { return nodding.value; }   // pixels the eyes lag behind a nod, + = down
     float squash() const { return squashAmount; }  // + = shorter and wider
     float approach() const { return approachNow * FaceMotionConfig::approachPx; }  // pixels inward, toward the snout
     float jelly() const { return wobbling.amount(); }  // + = shorter and wider
@@ -182,6 +209,7 @@ private:
 
     float approachTarget = 0, approachNow = 0;
     Jelly wobbling;
+    Spring turning, nodding;
 
     uint32_t next();
     float uniform(float lo, float hi) { return lo + (hi - lo) * (next() >> 8) / 16777216.0f; }

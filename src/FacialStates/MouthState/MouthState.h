@@ -44,11 +44,14 @@ class MouthState {
     // A jelly wobble with the eyes' (on a boop, with the heart): smaller and a beat later.
     void wobble(const WobbleStyle& style);
     void setSlowAnimation(bool slow);
+    // Pixels the mouth lags behind a head nod (+ = down): a share of the eyes' (FaceMotion::nod).
+    void setNod(float px) { nod = px; }
 
    private:
     Hub75DMA* display;
     ClipPlayer player{mouthNeutralClip};
     Jelly jelly;
+    float nod = 0;
     SensorData sensorData;
     bool boopCompleted = false;
     MouthStateEnum prevState = MouthStateEnum::IDLE;
