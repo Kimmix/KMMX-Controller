@@ -79,21 +79,24 @@ bool isBitmapState(EyeStateEnum state) {
 
 }  // namespace
 
-EyeState::EyeState(Hub75DMA* display, const IdleRhythm* rhythm) : display(display), rhythm(rhythm), startSleepTime(millis()) {}
+EyeState::EyeState(Hub75DMA* display, const IdleRhythm* rhythm, FaceMotion* motion)
+    : display(display), rhythm(rhythm), motion(motion), startSleepTime(millis()) {}
 
-void EyeState::draw(FacePose pose) {
-    motion.apply(pose);
-    display->drawEye(pose);
+// Both eyes on the head, each from its own pose (the same, but for a wink).
+void EyeState::drawPair(FacePose left, FacePose right) {
+    motion->applyEye(left);
+    motion->applyEye(right);
+    FacePose placedLeft, placedRight;
+    placeOnHead(motion->head(), left, right, eyeOffsetX, eyeOffsetY, FaceMotionConfig::eyeDepth, placedLeft, placedRight);
+    display->drawEyes(placedLeft, placedRight);
 }
 
 void EyeState::update() {
     // Boop: the eyes drift together toward the snout as the hand closes in, and stay together while it touches
     const bool booping = currentState == EyeStateEnum::BOOP;
-    motion.setApproach(booping && boopCompleted                  ? 1
+    motion->setApproach(booping && boopCompleted                  ? 1
                        : booping && inBoopRange(sensorData.proximity) ? ClipPlayer::proximityFraction(sensorData.proximity)
                                                                     : 0);
-    motion.update(sensorData, millis());
-    motion.breathe(rhythm->breath());
     followGaze((currentState == EyeStateEnum::IDLE || currentState == EyeStateEnum::BLINK) && !isReturning);
     if (isReturning) {
         draw(player.update());
@@ -212,7 +215,7 @@ void EyeState::setBoopCompleted(bool completed) {
 }
 
 void EyeState::wobble(const WobbleStyle& style) {
-    motion.wobble(style);
+    motion->wobble(style);
 }
 
 void EyeState::releaseBoop(unsigned long durationMs) {
@@ -268,7 +271,7 @@ void EyeState::idleFace() {
 void EyeState::followGaze(bool free) {
     using namespace FaceMotionConfig;
     if (!free) {
-        if (glancing) motion.glance(0, 0, lookPoses[0].moveMs);
+        if (glancing) motion->glance(0, 0, lookPoses[0].moveMs);
         glancing = false;
         return;
     }
@@ -277,7 +280,7 @@ void EyeState::followGaze(bool free) {
     seenLook = look.id;
     const LookPose& pose = lookPoses[uint8_t(look.look)];
     const float lift = look.look == IdleLook::Side ? look.y : pose.lift;
-    motion.glance(pose.gazeX * look.x * glancePx, lift * glanceLift, pose.moveMs);
+    motion->glance(pose.gazeX * look.x * glancePx, lift * glanceLift, pose.moveMs);
     glancing = look.look != IdleLook::Centre;
 }
 
@@ -358,12 +361,10 @@ void EyeState::drawWink(const FacePose& open) {
         return;
     }
     // The blink clip starts from the neutral pose, which is where an idle wink starts
-    FacePose shut(eyeBlinkClip, closed * eyeBlinkClip.last());
-    FacePose squint(eyeBlinkClip, closed * winkOtherShare * eyeBlinkClip.last());
-    motion.apply(shut);
-    motion.apply(squint);
-    if (winkRight) display->drawEyes(squint, shut);
-    else display->drawEyes(shut, squint);
+    const FacePose shut(eyeBlinkClip, closed * eyeBlinkClip.last());
+    const FacePose squint(eyeBlinkClip, closed * winkOtherShare * eyeBlinkClip.last());
+    if (winkRight) drawPair(squint, shut);
+    else drawPair(shut, squint);
 }
 
 // ---------------- Sleep ----------------

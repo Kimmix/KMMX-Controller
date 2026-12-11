@@ -49,8 +49,9 @@ void NoseState::update() {
         pose.dy += noseHeight / 2.0f * (1 - jelly.scaleY()) + moved;
         pose.skewY = lift / noseWidth;  // the outer end (x = 0) rises by `lift`, the seam stays put
     }
-    pose.dy += nod;
-    display->drawNose(pose);
+    FacePose left, right;
+    placeOnHead(motion->head(), pose, pose, noseOffsetX, noseOffsetY, noseDepth, left, right);
+    display->drawNose(left, right);
 }
 
 // Where the mouth asks the nose to be: + = down. Exactly 0 while the mouth is at rest.
@@ -64,10 +65,14 @@ float NoseState::shiftTarget() {
     }
     // The mouth's box ends at its last column with shape: the seam, as the neutral mouth's canvas did.
     const DrawnFeature& mouth = display->getLastMouth();
-    const float top = mouth.bitmap && mouth.box.width
-        ? mouth.box.y - mouthOffsetY + topEdgeNearSeam(mouth.bitmap, mouth.box.width, mouth.box.height, noseFollowColumns)
-        : NAN;
-    return isnan(top) ? 0 : clamped((top - restTop) * noseFollow, maxNoseShiftPx);
+    if (!mouth.bitmap || !mouth.box.width) return 0;
+    const float edge = mouth.box.y + topEdgeNearSeam(mouth.bitmap, mouth.box.width, mouth.box.height, noseFollowColumns);
+    if (isnan(edge)) return 0;
+    // Less the head's move there: the nose moves with the head itself, and follows only the mouth's own shape.
+    float x = headPivotX, y = edge;
+    motion->head().movePoint(x, y, mouthDepth);
+    const float top = edge - (y - edge) - mouthOffsetY;
+    return clamped((top - restTop) * noseFollow, maxNoseShiftPx);
 }
 
 // The wings for the mouth's expression, by how far into it the mouth is (past the end while it overshoots).

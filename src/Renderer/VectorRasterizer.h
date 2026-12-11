@@ -43,11 +43,24 @@ public:
 
     /**
      * Like render, but only into the pose's own box: the smallest whole-pixel box around its points (curve
-     * handles included, which bound the curves), clipped to a canvasWidth x canvasHeight canvas. Fills `out` with
-     * box.width * box.height bytes, so the work follows the shape's size, not the canvas's. A shape partly off the
-     * canvas is clipped; one wholly off it gives an empty box. False as for render.
+     * handles included, which bound the curves), clipped to a canvasWidth x canvasHeight canvas of any size, and to
+     * maxWidth x maxHeight from its top left. Fills `out` with box.width * box.height bytes, so the work follows the
+     * shape's size, not the canvas's. A shape partly off the canvas is clipped; one wholly off it gives an empty box.
+     * False for an empty clip or too many anchors.
      */
     bool renderFitted(const FacePose& pose, uint8_t* out, int canvasWidth, int canvasHeight, RasterBox& box);
+
+    // Where the pose's whole-shape transform (scale, skew, rotate, move) puts a point of its clip, in pixels.
+    static void transformPoint(const FacePose& pose, float& x, float& y);
+
+    /**
+     * Joins a feature's two halves into one screen bitmap: `left` as drawn, plus `right`, rasterized in its own
+     * mirrored canvas, where canvas column x lands on screen at 2 * seamX - 1 - x. Overlapping coverage adds, so
+     * where the halves meet off a pixel boundary (moved or turned) their edges still sum to a solid line. Fills
+     * `out` (at most `capacity` bytes) and returns its box on screen; empty if both halves are, or it won't fit.
+     */
+    static RasterBox mergeMirrored(const uint8_t* left, const RasterBox& leftBox, const uint8_t* right, const RasterBox& rightBox,
+                                   int seamX, uint8_t* out, int capacity);
 
 private:
     static constexpr int stride = maxWidth + 2;    // a line at the right edge writes up to two cells past it

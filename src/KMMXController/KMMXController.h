@@ -104,9 +104,10 @@ class KMMXController {
     void acceptSensor(const SensorData& sample);
     // Renderer states
     IdleRhythm idleRhythm;  // keeps the idle face in step: one breath, and its looks, blinks and hints
-    EyeState eyeState = EyeState(&display, &idleRhythm);
-    MouthState mouthState = MouthState(&display, &idleRhythm);
-    NoseState noseState = NoseState(&display);
+    FaceMotion faceMotion = FaceMotion(14, eyeHeight);  // the face's shared move; eye pivot: the eye's bottom middle
+    EyeState eyeState = EyeState(&display, &idleRhythm, &faceMotion);
+    MouthState mouthState = MouthState(&display, &idleRhythm, &faceMotion);
+    NoseState noseState = NoseState(&display, &faceMotion);
     FXState fxState = FXState(&display);
     Boop boop;
     SlotMachine slotMachine = SlotMachine(&display);

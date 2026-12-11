@@ -32,7 +32,7 @@ enum class MouthStateEnum { IDLE,
  */
 class MouthState {
    public:
-    MouthState(Hub75DMA* display, const IdleRhythm* rhythm);
+    MouthState(Hub75DMA* display, const IdleRhythm* rhythm, const FaceMotion* motion);
     Viseme viseme;
     void startMic();
     void update();
@@ -45,15 +45,13 @@ class MouthState {
     void releaseBoop(unsigned long durationMs);
     // A jelly wobble with the eyes' (on a boop, with the heart): smaller and a beat later.
     void wobble(const WobbleStyle& style);
-    // Pixels the mouth lags behind a head nod (+ = down): a share of the eyes' (FaceMotion::nod).
-    void setNod(float px) { nod = px; }
 
    private:
     Hub75DMA* display;
     const IdleRhythm* rhythm;
+    const FaceMotion* motion;
     ClipPlayer player{mouthNeutralClip};
     Jelly jelly;
-    float nod = 0;
     SensorData sensorData;
     bool boopCompleted = false;
     MouthStateEnum prevState = MouthStateEnum::IDLE;

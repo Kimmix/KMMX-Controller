@@ -65,7 +65,7 @@ RASTER_HOT bool VectorRasterizer::render(const FacePose& pose, uint8_t* out, int
 }
 
 RASTER_HOT bool VectorRasterizer::renderFitted(const FacePose& pose, uint8_t* out, int canvasWidth, int canvasHeight, RasterBox& box) {
-    if (canvasWidth <= 0 || canvasHeight <= 0 || canvasWidth > maxWidth || canvasHeight > maxHeight) return false;
+    if (canvasWidth <= 0 || canvasHeight <= 0) return false;
     if (!prepare(pose)) return false;
     const int count = topology->anchorCount * 6;
     // Plain compares: fminf/fmaxf are library calls (from flash on the ESP32) and would cost more than the raster.
@@ -87,6 +87,8 @@ RASTER_HOT bool VectorRasterizer::renderFitted(const FacePose& pose, uint8_t* ou
     int x1 = int(maxX), y1 = int(maxY);
     if (float(x1) < maxX) ++x1;
     if (float(y1) < maxY) ++y1;
+    if (x1 - x0 > maxWidth) x1 = x0 + maxWidth;  // the canvas may be any size; the box is what is rasterized
+    if (y1 - y0 > maxHeight) y1 = y0 + maxHeight;
     box = RasterBox();
     if (x1 <= x0 || y1 <= y0) return true;
     if (x0 || y0) {
@@ -113,13 +115,24 @@ RASTER_HOT bool VectorRasterizer::prepare(const FacePose& pose) {
     const float keep = pose.from ? pose.fromWeight : 0;
     if (keep > 0) memcpy(points, pose.from, sizeof(float) * count);
     if (!sample(clip, pose.pose, points, keep > 1 ? 1 : keep)) return false;
-    if (pose.moved()) {
+    if (pose.moved() && pose.rotate == 0) {
         const float ox = pose.pivotX - pose.pivotX * pose.scaleX + pose.dx + pose.mirroredDx;
         const float oy = pose.pivotY - pose.pivotY * pose.scaleY + pose.dy;
         for (int i = 0; i < count; i += 2) {
             const float x = points[i];
             points[i] = x * pose.scaleX + ox;
             points[i + 1] = points[i + 1] * pose.scaleY + oy + pose.skewY * (x - pose.pivotX);
+        }
+    } else if (pose.moved()) {
+        // Once per pose, not per point: sinf/cosf run from flash on the ESP32.
+        const float sine = sinf(pose.rotate), cosine = cosf(pose.rotate);
+        const float px = pose.pivotX, py = pose.pivotY;
+        const float tx = px + pose.dx + pose.mirroredDx, ty = py + pose.dy;
+        for (int i = 0; i < count; i += 2) {
+            const float rx = (points[i] - px) * pose.scaleX;
+            const float ry = (points[i + 1] - py) * pose.scaleY + pose.skewY * (points[i] - px);
+            points[i] = tx + cosine * rx - sine * ry;
+            points[i + 1] = ty + sine * rx + cosine * ry;
         }
     }
     return true;
@@ -286,4 +299,47 @@ RASTER_HOT __attribute__((always_inline)) inline void VectorRasterizer::span(int
         used += near + step * (hiCell - loCell - 3) + far;
     }
     row[hiCell] += total - used;
+}
+
+RasterBox VectorRasterizer::mergeMirrored(const uint8_t* left, const RasterBox& leftBox, const uint8_t* right,
+                                          const RasterBox& rightBox, int seamX, uint8_t* out, int capacity) {
+    // On screen the right half's canvas column x lands at 2 * seamX - 1 - x.
+    const bool hasLeft = left && leftBox.width > 0 && leftBox.height > 0;
+    const bool hasRight = right && rightBox.width > 0 && rightBox.height > 0;
+    const int rx0 = 2 * seamX - (rightBox.x + rightBox.width), rx1 = 2 * seamX - rightBox.x;
+    int x0 = hasLeft ? leftBox.x : rx0, x1 = hasLeft ? leftBox.x + leftBox.width : rx1;
+    int y0 = hasLeft ? leftBox.y : rightBox.y, y1 = hasLeft ? leftBox.y + leftBox.height : rightBox.y + rightBox.height;
+    if (hasRight) {
+        if (rx0 < x0) x0 = rx0;
+        if (rx1 > x1) x1 = rx1;
+        if (rightBox.y < y0) y0 = rightBox.y;
+        if (rightBox.y + rightBox.height > y1) y1 = rightBox.y + rightBox.height;
+    }
+    const int w = x1 - x0, h = y1 - y0;
+    if ((!hasLeft && !hasRight) || w * h > capacity) return RasterBox();
+    memset(out, 0, w * h);
+    if (hasLeft) {
+        for (int y = 0; y < leftBox.height; ++y)
+            memcpy(out + (leftBox.y - y0 + y) * w + (leftBox.x - x0), left + y * leftBox.width, leftBox.width);
+    }
+    if (hasRight) {
+        // Added, not overwritten: where the halves meet their anti-aliased edges sum to full coverage.
+        for (int y = 0; y < rightBox.height; ++y) {
+            uint8_t* dst = out + (rightBox.y - y0 + y) * w + (rx1 - 1 - x0);
+            const uint8_t* src = right + y * rightBox.width;
+            for (int x = 0; x < rightBox.width; ++x) {
+                const int sum = dst[-x] + src[x];
+                dst[-x] = sum > 255 ? 255 : uint8_t(sum);
+            }
+        }
+    }
+    return {x0, y0, w, h};
+}
+
+void VectorRasterizer::transformPoint(const FacePose& pose, float& x, float& y) {
+    const float rx = (x - pose.pivotX) * pose.scaleX;
+    const float ry = (y - pose.pivotY) * pose.scaleY + pose.skewY * (x - pose.pivotX);
+    const float sine = pose.rotate == 0 ? 0 : sinf(pose.rotate), cosine = pose.rotate == 0 ? 1 : cosf(pose.rotate);
+    x = pose.pivotX + pose.dx + pose.mirroredDx + cosine * rx - sine * ry;
+    y = pose.pivotY + pose.dy + sine * rx + cosine * ry;
 }

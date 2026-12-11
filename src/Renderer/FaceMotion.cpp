@@ -23,9 +23,11 @@ void FaceMotion::update(const SensorData& sensors, unsigned long now) {
     // Gaze follows tilt: the share of gravity across each panel axis, smoothed.
     const float wantX = sensing ? clampf(tiltSignX * sensors.accelX / gravity, -1, 1) * tiltGazePx : 0;
     const float wantLift = sensing ? -clampf(tiltSignY * sensors.accelZ / gravity, -1, 1) * FaceMotionConfig::tiltLift : 0;
+    const float wantRoll = sensing ? -rollSign * clampf(sensors.accelX / gravity, -1, 1) * maxRollRad : 0;
     const float follow = dt > 0 ? 1 - expf(-dt / gazeFollowSec) : 0;
     tiltX += (wantX - tiltX) * follow;
     tiltLift += (wantLift - tiltLift) * follow;
+    rollNow += (wantRoll - rollNow) * follow;
 
     // Glances: ease toward the one asked for.
     const float t = clampf(float(now - glanceStart) / (glanceMs ? glanceMs : 1), 0, 1);
@@ -57,6 +59,17 @@ void FaceMotion::update(const SensorData& sensors, unsigned long now) {
     const float approachTau = approachTarget > approachNow ? approachSec : approachReturnSec;
     approachNow += (approachTarget - approachNow) * (dt > 0 ? 1 - expf(-dt / approachTau) : 0);
     wobbling.update(now);
+
+    // The head: everything above but the eyes' own share
+    const Drift drift = faceDrift(now);
+    headNow.shiftX = gazeX() - eyeGazeX() + drift.x;
+    headNow.shiftY = drift.y - rise();
+    headNow.lagX = turning.value;
+    headNow.lagY = nodding.value;
+    headNow.roll = rollNow;
+    headNow.scaleX = 1 + squashAmount * 0.5f;
+    headNow.scaleY = (1 + breath) * (1 - squashAmount);
+    headNow.yaw = clampf((turning.value + glanceX * glanceHeadShare) / maxTurnPx, -1, 1);
 }
 
 void FaceMotion::wobble(const WobbleStyle& style) { wobbling.kick(style, last); }
@@ -153,6 +166,8 @@ float topEdgeNearSeam(const uint8_t* coverage, int width, int height, int column
 
 float FaceMotion::gazeX() const { return clampf(tiltX + glanceX, -maxGazePx, maxGazePx); }
 
+float FaceMotion::eyeGazeX() const { return clampf(glanceX * (1 - glanceHeadShare), -eyeGazePx, eyeGazePx); }
+
 float FaceMotion::lift() const { return clampf(tiltLift + glanceLiftNow, -maxLift, maxLift); }
 
 float FaceMotion::rise() const {
@@ -160,15 +175,55 @@ float FaceMotion::rise() const {
     return share * (share > 0 ? maxRisePx : maxDropPx);
 }
 
-void FaceMotion::apply(FacePose& pose) const {
+void FaceMotion::applyEye(FacePose& pose) const {
     if (!pose.shape) return;
     pose.pivotX = pivotX;
     pose.pivotY = pivotY;
-    const Drift drift = faceDrift(last);
-    pose.dx += gazeX() + drift.x + turn();
-    pose.dy += drift.y - rise() + nod();
+    pose.dx += eyeGazeX();
     pose.mirroredDx += approach();
-    pose.scaleY *= (1 + lift() + breath) * (1 - squashAmount);
-    pose.scaleX *= 1 + squashAmount * 0.5f;
+    pose.scaleY *= 1 + lift();
     wobbling.apply(pose);
+}
+
+void HeadPose::movePoint(float& x, float& y, float depth) const {
+    const float sx = scaleX * (1 + yawScale * yaw * (x < headPivotX ? 1 : -1));
+    const float rx = (x - headPivotX) * sx, ry = (y - headPivotY) * scaleY;
+    const float c = cosf(roll), s = sinf(roll);
+    x = headPivotX + shiftX + depth * lagX + c * rx - s * ry;
+    y = headPivotY + shiftY + depth * lagY + s * rx + c * ry;
+}
+
+namespace {
+// One side in its own canvas (side 1: the left panel; -1: the mirror's canvas, where screen x runs backwards). The
+// pose's own transform (scale about its pivot, skew, move) is re-expressed about the head pivot, then the head's
+// scale and roll wrap it and its shift moves it: one affine transform, so the shape stays one clean raster.
+FacePose onHead(const HeadPose& head, const FacePose& pose, float offsetX, float offsetY, float depth, float side) {
+    if (!pose.shape) return pose;
+    const float px = headPivotX - offsetX, py = headPivotY - offsetY;  // the head pivot in the feature's canvas
+    const float hx = head.scaleX * (1 + side * yawScale * head.yaw), hy = head.scaleY;
+    const float roll = side * head.roll;
+    const float c = cosf(roll), s = sinf(roll);
+    // Where the pose's own transform puts the head pivot, relative to it (scale and skew about the pose's pivot,
+    // then its move; dx is on screen, so backwards in the mirror's canvas)
+    const float ax = (px - pose.pivotX) * pose.scaleX, ay = (py - pose.pivotY) * pose.scaleY + pose.skewY * (px - pose.pivotX);
+    const float vx = hx * (ax + pose.pivotX - px + side * pose.dx), vy = hy * (ay + pose.pivotY - py + pose.dy);
+    FacePose placed = pose;
+    placed.pivotX = px;
+    placed.pivotY = py;
+    placed.scaleX = hx * pose.scaleX;
+    placed.scaleY = hy * pose.scaleY;
+    placed.skewY = hy * pose.skewY;
+    const float dx = side * (head.shiftX + depth * head.lagX) + c * vx - s * vy;
+    placed.dy = head.shiftY + depth * head.lagY + s * vx + c * vy;
+    // Back to the display's terms: dx and rotate the same way on screen for both sides
+    placed.dx = side * dx;
+    placed.rotate = head.roll + pose.rotate;
+    return placed;
+}
+}  // namespace
+
+void placeOnHead(const HeadPose& head, const FacePose& left, const FacePose& right, float offsetX, float offsetY, float depth,
+                 FacePose& placedLeft, FacePose& placedRight) {
+    placedLeft = onHead(head, left, offsetX, offsetY, depth, 1);
+    placedRight = onHead(head, right, offsetX, offsetY, depth, -1);
 }

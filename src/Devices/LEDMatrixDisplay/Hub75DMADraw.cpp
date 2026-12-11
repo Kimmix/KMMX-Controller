@@ -8,10 +8,32 @@ void Hub75DMA::drawEyePupil(const uint8_t* bitmap, int x, int y) {
     colorEffects.setDrawingEye(false);
 }
 
-void Hub75DMA::drawNose(const FacePose& frame) {
-    if (!frame.shape) return;
-    const DrawnFeature drawn = drawFeature(frame, noseTarget, noseOffsetX, noseOffsetY);
+void Hub75DMA::drawNose(const FacePose& left, const FacePose& right) {
+    if (!left.shape) return;
+    const DrawnFeature drawn = drawSeamFeature(left, right, noseTarget, rightNoseTarget, noseOffsetX, noseOffsetY);
     if (drawn.bitmap) lastNose = drawn;
+}
+
+DrawnFeature Hub75DMA::drawSeamFeature(const FacePose& left, const FacePose& rightHalf, VectorTarget& target, VectorTarget& rightTarget,
+                                       int offsetX, int offsetY) {
+    // Mirror-symmetric: one raster, mirrored
+    if (left.dx == 0 && left.rotate == 0 && samePose(left, rightHalf)) return drawFeature(left, target, offsetX, offsetY);
+
+    // Each half in its own canvas, which runs on past the seam: the moved half may cross it.
+    FacePose placed = left;
+    placed.dx += offsetX;
+    placed.dy += offsetY;
+    FacePose right = rightHalf;
+    right.dx = offsetX - rightHalf.dx;  // on screen the mirror flips both, so both halves move and turn the same way
+    right.dy += offsetY;
+    right.rotate = -rightHalf.rotate;
+    DrawnFeature drawn, mirrored;
+    drawn.bitmap = rasterizeWide(placed, target, drawn.box);
+    mirrored.bitmap = rasterizeWide(right, rightTarget, mirrored.box);
+    const RasterBox joined = VectorRasterizer::mergeMirrored(drawn.bitmap, drawn.box, mirrored.bitmap, mirrored.box, panelResX,
+                                                             seamBuffer, sizeof(seamBuffer));
+    drawBitmap(seamBuffer, joined.width, joined.height, joined.x, joined.y, leftSide);
+    return drawn;
 }
 
 DrawnFeature Hub75DMA::drawFeature(const FacePose& frame, VectorTarget& target, int offsetX, int offsetY) {
@@ -24,7 +46,7 @@ DrawnFeature Hub75DMA::drawFeature(const FacePose& frame, VectorTarget& target, 
     return drawn;
 }
 
-const uint8_t* Hub75DMA::rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box) {
+const uint8_t* Hub75DMA::rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box, int canvasWidth) {
     if (target.valid && samePose(placed, target.drawn)) {
         box = target.box;
         return target.buffers[target.back ^ 1];
@@ -33,7 +55,7 @@ const uint8_t* Hub75DMA::rasterize(const FacePose& placed, VectorTarget& target,
     const uint32_t start = micros();
 #endif
     uint8_t* buffer = target.buffers[target.back];
-    if (!rasterizer.renderFitted(placed, buffer, panelResX, panelResY, box)) return nullptr;
+    if (!rasterizer.renderFitted(placed, buffer, canvasWidth, panelResY, box)) return nullptr;
     target.back ^= 1;
     target.valid = true;
     target.drawn = placed;
@@ -62,21 +84,27 @@ void Hub75DMA::drawEyes(const FacePose& left, const FacePose& rightEye) {
         colorEffects.setDrawingEye(false);
         return;
     }
-    // On screen the right eye's own canvas is mirrored: its mirroredDx (toward the snout) moves it left.
-    lastEyeShift = {left.dx + left.mirroredDx, rightEye.dx - rightEye.mirroredDx, left.dy};
+    // Each eye placed on the panel; the right one in its own, mirrored canvas, where it moves and turns the other way.
+    FacePose placed = left;
+    placed.dx += eyeOffsetX;
+    placed.dy += eyeOffsetY;
+    FacePose right = rightEye;
+    right.dx = eyeOffsetX - rightEye.dx;
+    right.dy += eyeOffsetY;
+    right.rotate = -rightEye.rotate;
+
+    // How far each eye's middle has moved, for the effects that follow the eyes (the right one back to screen terms)
+    const float middleX = eyeOffsetX + eyeWidth / 2.0f, middleY = eyeOffsetY + eyeHeight / 2.0f;
+    float lx = eyeWidth / 2.0f, ly = eyeHeight / 2.0f, rx = lx, ry = ly;
+    VectorRasterizer::transformPoint(placed, lx, ly);
+    VectorRasterizer::transformPoint(right, rx, ry);
+    lastEyeShift = {lx - middleX, middleX - rx, ly - middleY};
     colorEffects.setEyeShift(int(lroundf(lastEyeShift.leftX)), int(lroundf(lastEyeShift.rightX)), int(lroundf(lastEyeShift.y)));
     colorEffects.setDrawingEye(true);
-    if (left.dx == 0 && samePose(left, rightEye)) {
-        const DrawnFeature drawn = drawFeature(left, eyeTarget, eyeOffsetX, eyeOffsetY);
+    if (left.dx == 0 && left.rotate == 0 && samePose(left, rightEye)) {
+        const DrawnFeature drawn = drawFeature(left, eyeTarget, eyeOffsetX, eyeOffsetY);  // one raster, mirrored
         if (drawn.bitmap) lastEye = drawn;
     } else {
-        // Looking sideways or winking: the mirrored eye has its own raster, with the opposite shift in its own canvas.
-        FacePose placed = left;
-        placed.dx += eyeOffsetX;
-        placed.dy += eyeOffsetY;
-        FacePose right = rightEye;
-        right.dx = eyeOffsetX - rightEye.dx;
-        right.dy += eyeOffsetY;
         DrawnFeature drawnLeft, mirrored;
         drawnLeft.bitmap = rasterize(placed, eyeTarget, drawnLeft.box);
         mirrored.bitmap = rasterize(right, rightEyeTarget, mirrored.box);
@@ -90,12 +118,12 @@ void Hub75DMA::drawEyes(const FacePose& left, const FacePose& rightEye) {
     colorEffects.setDrawingEye(false);
 }
 
-void Hub75DMA::drawMouth(const FacePose& frame) {
-    if (!frame.shape) return;
-    const DrawnFeature drawn = drawFeature(frame, mouthTarget, mouthOffsetX, mouthOffsetY);
+void Hub75DMA::drawMouth(const FacePose& left, const FacePose& right) {
+    if (!left.shape) return;
+    const DrawnFeature drawn = drawSeamFeature(left, right, mouthTarget, rightMouthTarget, mouthOffsetX, mouthOffsetY);
     if (!drawn.bitmap) return;
     lastMouth = drawn;
-    lastMouthPose = frame;
+    lastMouthPose = left;
 }
 
 void Hub75DMA::drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY, uint8_t sides) {

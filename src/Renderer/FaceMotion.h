@@ -5,8 +5,12 @@
 
 // Tuning for FaceMotion. Sizes are in pixels or as a share of the shape's height.
 namespace FaceMotionConfig {
+// The head: the eyes, nose and mouth move as one face (HeadPose), shifted, rolled and scaled about this point on
+// the left panel: on the seam (x 64, where the panels mirror), between the eyes and the mouth.
+constexpr float headPivotX = 64, headPivotY = 16;
+
 // Gaze follows head tilt: gravity across the accelerometer's X (sideways on the panel) and Z (up and down).
-// Flip a sign if the eyes look the wrong way on the panel.
+// Flip a sign if the face looks the wrong way on the panel.
 constexpr float tiltSignX = 1.0f;
 constexpr float tiltSignY = 1.0f;
 constexpr float tiltGazePx = 6.0f;     // sideways shift with gravity fully across the panel (90 deg tilt)
@@ -14,14 +18,23 @@ constexpr float tiltLift = 0.14f;      // vertical gaze: taller (up) or shorter 
 constexpr float maxGazePx = 5.0f;      // tilt and glances together
 constexpr float maxLift = 0.12f;
 constexpr float gazeFollowSec = 0.15f;  // how quickly the gaze follows a tilt
-// Vertical gaze moves the eyes as well as stretching them: all the way up (maxLift) raises them maxRisePx, all the
-// way down lowers them maxDropPx (less room below, where the mouth starts).
+// Vertical gaze moves the face as well as stretching the eyes: all the way up (maxLift) raises it maxRisePx, all
+// the way down lowers it maxDropPx.
 constexpr float maxRisePx = 2.5f, maxDropPx = 1.5f;
+// Tilt also rolls the face: its lower part hangs toward gravity, this far with gravity fully across the panel.
+constexpr float rollSign = 1.0f;       // flip if the face rolls the wrong way on the suit
+constexpr float maxRollRad = 0.087f;   // 5 degrees
+// Glances: the face turns toward a glance, and the eyes lead it by up to eyeGazePx on their own.
+constexpr float glanceHeadShare = 0.7f;
+constexpr float eyeGazePx = 1.0f;
+// A turn (yaw) reads as perspective: the side the face turns away from (the near side) widens by this much, the far
+// side narrows, at a full turn (maxTurnPx of turn or glance).
+constexpr float yawScale = 0.06f;
+// Depth: how much of a turn's or nod's lag each feature takes. The snout sits out front and swings most.
+constexpr float eyeDepth = 1.0f, noseDepth = 1.15f, mouthDepth = 0.9f;
 
-// Head turns and nods (gyro): the eyes lag behind a quick turn on a spring and swing back past centre when it stops,
-// so the face reads as having depth. Nods move the nose and mouth too, less the lower they sit. Turns move only the
-// eyes: the mouth and nose span the seam, where each panel mirrors the other, so sliding them sideways would split
-// them. Flip a sign if the eyes swing the wrong way on the suit.
+// Head turns and nods (gyro): the face lags behind a quick turn on a spring and swings back past centre when it
+// stops, so it reads as having depth. Flip a sign if the face swings the wrong way on the suit.
 constexpr float turnSign = 1.0f;          // gyro Y: the head's up axis (gravity lies along -Y when upright)
 constexpr float nodSign = 1.0f;           // gyro X: the panel's sideways axis
 constexpr float turnPxPerRadS = 1.5f;     // lag per rad/s of turning
@@ -31,8 +44,6 @@ constexpr float maxNodPx = 1.5f;
 constexpr float headDeadband = 0.15f;     // rad/s of gyro noise and drift to ignore
 constexpr float headSpringHz = 3.0f;
 constexpr float headSpringDamping = 0.45f;  // share of critical damping: swings back past centre a little
-constexpr float noseNod = 0.4f, mouthNod = 0.25f;  // shares of the eyes' nod (the nose adds a little more by
-                                                   // following the mouth)
 
 // Wink (IdleRhythm picks when): one eye closes, holds, and opens; the other eye squints a little.
 constexpr uint16_t winkCloseMs = 110, winkHoldMs = 260, winkOpenMs = 190;
@@ -45,14 +56,14 @@ constexpr uint16_t glanceMoveMs = 70;   // a quick sideways glance
 constexpr float glancePx = 3.0f;
 constexpr float glanceLift = 0.06f;
 
-// Eye drift: the eyes float in a slow, smooth wander, all the time. Two slow waves per axis with unrelated periods,
+// Drift: the face floats in a slow, smooth wander, all the time. Two slow waves per axis with unrelated periods,
 // so it never visibly repeats.
 constexpr float driftPxX = 1.5f, driftPxY = 0.5f;     // furthest it wanders from centre
 constexpr uint16_t driftXSlowMs = 7300, driftXFastMs = 3100;
 constexpr uint16_t driftYSlowMs = 6100, driftYFastMs = 2600;
 
-// Breathing: the eyes stretch taller with the face's one breath (IdleRhythm), this much at the top of a sigh.
-constexpr float breathDepth = 0.03f;
+// Breathing: the face stretches taller with its one breath (IdleRhythm), this much at the top of a sigh.
+constexpr float breathDepth = 0.025f;
 
 // Squash and stretch: a spring pushed by changes in acceleration (steps, nods, taps).
 constexpr float squashHz = 4.5f;
@@ -106,7 +117,7 @@ constexpr float noseScrunchWingsPx = 0.8f;
 constexpr float maxNoseSquash = 0.2f;      // pushed up and scrunched together
 }  // namespace FaceMotionConfig
 
-// Where the eyes have drifted to at this time, in pixels (+x = toward the canvas's right, +y = down).
+// Where the face has drifted to at this time, in pixels (+x = toward the canvas's right, +y = down).
 struct Drift { float x, y; };
 Drift faceDrift(unsigned long now);
 
@@ -160,12 +171,35 @@ private:
 };
 
 /**
- * Whole-shape movement layered on the eye clips, so the face looks alive between expressions: gaze that
- * follows head tilt, glances it is given, a breathing stretch it is given, squash and stretch on
- * bumps, a slow drift (faceDrift), and for a boop: the eyes drifting together as a hand closes in, then a jelly
- * wobble, and lag behind head turns and nods. Gaze and head motion move the shape (vertical gaze also stretches it);
- * breathing, squash and wobble scale it about the pivot (the bottom of the eye), so the eye stays planted on its
- * lower edge.
+ * The face's shared move, for the eyes, nose and mouth alike: shifted, rolled and scaled about the head pivot
+ * (headPivotX, headPivotY), and turned (yaw: the near side wider, the far side narrower). Each feature's own pose
+ * (expression, blink, wobble) rides on it: placeOnHead.
+ */
+struct HeadPose {
+    float shiftX = 0, shiftY = 0;  // pixels, + = toward the canvas's right / down
+    float lagX = 0, lagY = 0;      // pixels the face lags behind a turn / nod, times each feature's depth
+    float roll = 0;                // radians, + = clockwise
+    float scaleX = 1, scaleY = 1;  // about the pivot
+    float yaw = 0;                 // -1..1, + = turned toward the canvas's right: the left side wider, the right narrower
+    // Where a point on the left panel goes, for a feature of this depth.
+    void movePoint(float& x, float& y, float depth) const;
+};
+
+// A feature's poses for its two sides (left as drawn on the left panel, right as its mirror; dx and rotate the
+// same way on screen, as the display takes them) moved onto the head. The feature sits at (offsetX, offsetY) on the
+// left panel. Bitmaps pass through unmoved. A turn of the feature's own (rotate) is kept but turns about the head
+// pivot.
+void placeOnHead(const HeadPose& head, const FacePose& left, const FacePose& right, float offsetX, float offsetY, float depth,
+                 FacePose& placedLeft, FacePose& placedRight);
+
+/**
+ * Whole-face movement layered on the clips, so the face looks alive between expressions: gaze that
+ * follows head tilt (shift and roll), glances it is given, a breathing stretch it is given, squash and stretch on
+ * bumps, a slow drift (faceDrift), lag behind head turns and nods: all of it the head (HeadPose), shared by the
+ * eyes, nose and mouth. On the eyes alone (applyEye): a small lead on glances, the stretch of looking up or down, and
+ * for a boop the eyes drifting together as a hand closes in, then a jelly wobble, about the eye's pivot (the bottom
+ * of the eye), so the eye stays planted on its lower edge. One for the face, updated once per frame before any
+ * feature draws.
  */
 class FaceMotion {
 public:
@@ -178,18 +212,22 @@ public:
     void glance(float x, float lift, uint16_t ms);
     // How deep into a breath the face is (IdleRhythm::breath): 0 = at rest, 1 = the top of a sigh.
     void breathe(float amount) { breath = FaceMotionConfig::breathDepth * amount; }
-    // Adds the movement to a clip pose; bitmaps are left alone.
-    void apply(FacePose& pose) const;
+    // The face's shared move this frame.
+    const HeadPose& head() const { return headNow; }
+    // Adds the eyes' own movement to an eye clip pose; bitmaps are left alone.
+    void applyEye(FacePose& pose) const;
     // How close a hand is for a boop: 0 = none, 1 = at the closest boop distance. The eyes follow it smoothly.
     void setApproach(float closeness) { approachTarget = closeness < 0 ? 0 : closeness > 1 ? 1 : closeness; }
     // Starts (or adds to) a jelly wobble.
     void wobble(const WobbleStyle& style);
 
-    float gazeX() const;     // pixels, + = toward the canvas's right
+    float gazeX() const;     // pixels, + = toward the canvas's right: tilt and glances, face and eyes together
+    float eyeGazeX() const;  // the eyes' own share of it
     float lift() const;      // share of height, + = taller (looking up)
-    float rise() const;      // pixels the vertical gaze raises the eyes, + = up
-    float turn() const { return turning.value; }  // pixels the eyes lag behind a head turn, + = toward the canvas's right
-    float nod() const { return nodding.value; }   // pixels the eyes lag behind a nod, + = down
+    float rise() const;      // pixels the vertical gaze raises the face, + = up
+    float roll() const { return rollNow; }        // radians the tilt rolls the face, + = clockwise
+    float turn() const { return turning.value; }  // pixels the face lags behind a head turn, + = toward the canvas's right
+    float nod() const { return nodding.value; }   // pixels the face lags behind a nod, + = down
     float squash() const { return squashAmount; }  // + = shorter and wider
     float approach() const { return approachNow * FaceMotionConfig::approachPx; }  // pixels inward, toward the snout
     float jelly() const { return wobbling.amount(); }  // + = shorter and wider
@@ -200,7 +238,7 @@ private:
     unsigned long last = 0;
     bool started = false;
 
-    float tiltX = 0, tiltLift = 0;  // smoothed tilt gaze
+    float tiltX = 0, tiltLift = 0, rollNow = 0;  // smoothed tilt gaze and roll
     float glanceFromX = 0, glanceFromLift = 0, glanceToX = 0, glanceToLift = 0;
     unsigned long glanceStart = 0;
     uint16_t glanceMs = FaceMotionConfig::glanceMoveMs;
@@ -213,5 +251,6 @@ private:
     float approachTarget = 0, approachNow = 0;
     Jelly wobbling;
     Spring turning, nodding;
+    HeadPose headNow;
 
 };

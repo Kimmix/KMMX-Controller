@@ -32,13 +32,14 @@ enum class EyeStateEnum { IDLE,
 /**
  * Eye expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
  * table in EyeState.cpp (clip, motion, auto-reset). Changing state crossfades from the current shape into the
- * new one; only the bitmap faces (heart, googly) wait for the eye to play back to neutral first. FaceMotion adds
- * gaze, glances, breathing and squash on top of every clip pose. While idle the eyes play what IdleRhythm conducts:
+ * new one; only the bitmap faces (heart, googly) wait for the eye to play back to neutral first. The face's motion
+ * (FaceMotion, shared with the nose and mouth) places every clip pose on the head, with the eyes' own glance lead,
+ * stretch and wobble on top. While idle the eyes play what IdleRhythm conducts:
  * its looks, blinks, winks and sighs, and they breathe with its breath.
  */
 class EyeState {
    public:
-    EyeState(Hub75DMA* display, const IdleRhythm* rhythm);
+    EyeState(Hub75DMA* display, const IdleRhythm* rhythm, FaceMotion* motion);
     void update();
     void setState(EyeStateEnum newState, bool isPersistent = false, unsigned long durationMs = 0);
     void savePrevState(EyeStateEnum newState);
@@ -50,15 +51,13 @@ class EyeState {
     // A jelly wobble of the eyes (on a boop, with the heart).
     void wobble(const WobbleStyle& style);
     // How close a boop hand is, smoothed: 0 = none, 1 = at the closest boop distance (or touching).
-    float boopCloseness() const { return motion.closeness(); }
-    // Pixels the eyes lag behind a head nod (+ = down), for the mouth and nose to follow in part.
-    float headNod() const { return motion.nod(); }
+    float boopCloseness() const { return motion->closeness(); }
 
    private:
     Hub75DMA* display;
     const IdleRhythm* rhythm;
     ClipPlayer player{eyeNeutralClip};
-    FaceMotion motion{14, eyeHeight};  // pivot: the middle of the eye's bottom edge
+    FaceMotion* motion;
     SensorData sensorData;
     GooglyEye googlyEye;
     EyeStateEnum prevState = EyeStateEnum::IDLE, currentState = EyeStateEnum::IDLE;
@@ -93,7 +92,8 @@ class EyeState {
     unsigned long nextSleepStep = 0;
 
     void applyState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs);
-    void draw(FacePose pose);
+    void draw(const FacePose& pose) { drawPair(pose, pose); }
+    void drawPair(FacePose left, FacePose right);
     void drawWink(const FacePose& open);
     void idleFace();
     void followGaze(bool free);

@@ -67,7 +67,8 @@ bool inBoopRange(uint16_t proximity) {
 
 }  // namespace
 
-MouthState::MouthState(Hub75DMA* display, const IdleRhythm* rhythm) : display(display), rhythm(rhythm) {}
+MouthState::MouthState(Hub75DMA* display, const IdleRhythm* rhythm, const FaceMotion* motion)
+    : display(display), rhythm(rhythm), motion(motion) {}
 
 void MouthState::startMic() {
     visemePose = 0;
@@ -81,8 +82,9 @@ void MouthState::draw(FacePose pose) {
         pose.pivotY = mouthHeight / 2.0f;
         jelly.apply(pose);
     }
-    pose.dy += nod;
-    display->drawMouth(pose);
+    FacePose left, right;
+    placeOnHead(motion->head(), pose, pose, mouthOffsetX, mouthOffsetY, FaceMotionConfig::mouthDepth, left, right);
+    display->drawMouth(left, right);
 }
 
 void MouthState::wobble(const WobbleStyle& style) {

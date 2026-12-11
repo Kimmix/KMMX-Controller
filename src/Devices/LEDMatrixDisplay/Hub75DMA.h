@@ -55,19 +55,31 @@ class Hub75DMA {
     uint8_t rightEyeBuffers[2][canvasBytes];
     uint8_t mouthBuffers[2][canvasBytes];
     uint8_t noseBuffers[2][canvasBytes];
+    uint8_t rightMouthBuffers[2][canvasBytes];
+    uint8_t rightNoseBuffers[2][canvasBytes];
+    uint8_t seamBuffer[2 * canvasBytes];  // a mouth or nose with both halves joined, at most the whole screen
     VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
-    // The right eye is the left one mirrored, rasterized on its own whenever the eye has a sideways shift (dx), since
-    // both must move the same way on screen while the mirror would move them apart. The eye drift (faceDrift) keeps
-    // dx off zero, so in practice that is every frame: two eye rasters per frame.
+    // The right eye is the left one mirrored, rasterized on its own whenever the eye has a sideways shift or a turn
+    // (dx, rotate), since both must move the same way on screen while the mirror would move them apart. The face's
+    // drift (faceDrift) keeps dx off zero, so in practice that is every frame: two eye rasters per frame.
     VectorTarget rightEyeTarget = {{rightEyeBuffers[0], rightEyeBuffers[1]}};
     VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
     VectorTarget noseTarget = {{noseBuffers[0], noseBuffers[1]}};
+    // The mouth and nose meet their mirror at the seam. Moved sideways or turned (dx, rotate), the mirror would move
+    // the other way, so the right half gets its own raster too and the two are joined (seamBuffer).
+    VectorTarget rightMouthTarget = {{rightMouthBuffers[0], rightMouthBuffers[1]}};
+    VectorTarget rightNoseTarget = {{rightNoseBuffers[0], rightNoseBuffers[1]}};
 
     // Rasterizes a vector pose placed on the panel (or reuses the published buffer if the pose hasn't changed);
     // null on failure. `box`: where it sits, empty if it is wholly off the panel.
-    const uint8_t* rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box);
+    const uint8_t* rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box, int canvasWidth = panelResX);
+    const uint8_t* rasterizeWide(const FacePose& placed, VectorTarget& target, RasterBox& box) { return rasterize(placed, target, box, 2 * panelResX); }
     // Places a feature's pose on the panel at its offset and draws it on both sides; what was drawn, or nothing.
     DrawnFeature drawFeature(const FacePose& frame, VectorTarget& target, int offsetX, int offsetY);
+    // The same for a feature whose halves meet at the seam (mouth, nose), each half from its own pose (dx and rotate
+    // the same way on screen). Returns the left half as drawn.
+    DrawnFeature drawSeamFeature(const FacePose& left, const FacePose& right, VectorTarget& target, VectorTarget& rightTarget,
+                                 int offsetX, int offsetY);
 
 #ifndef NDEBUG
     // Rasterizer timing, printed every few seconds in debug builds.
@@ -346,14 +358,15 @@ class Hub75DMA {
     void drawEyePupil(const uint8_t* bitmap, int x, int y);
 
     /**
-     * @brief Draws a nose clip pose (rasterized); bitmaps are ignored.
+     * @brief Draws a nose clip pose (rasterized), each half from its own pose; bitmaps are ignored.
      */
-    void drawNose(const FacePose& frame);
+    void drawNose(const FacePose& left, const FacePose& right);
 
     /**
-     * @brief Draws a mouth clip pose (rasterized); bitmaps are ignored (there are no mouth bitmaps).
+     * @brief Draws a mouth clip pose (rasterized), each half from its own pose (dx and rotate the same way on
+     * screen); bitmaps are ignored (there are no mouth bitmaps).
      */
-    void drawMouth(const FacePose& frame);
+    void drawMouth(const FacePose& left, const FacePose& right);
 
     // The last drawn eye, mouth and nose (no bitmap before the first). Read from the other core by the OLED mirror:
     // a copy may pair a bitmap with the box of the frame before. Harmless: every buffer holds the largest box.

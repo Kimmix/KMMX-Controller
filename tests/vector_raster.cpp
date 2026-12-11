@@ -410,6 +410,8 @@ static void fitted() {
         expectFitted(pose, "hanging off the top left");
         pose.dx = 50.7f, pose.dy = 25.1f;
         expectFitted(pose, "hanging off the bottom right");
+        pose.dx = 15.3f, pose.dy = 4.6f, pose.rotate = 0.12f;
+        expectFitted(pose, "placed, scaled, skewed and turned");
     }
 
     // The box fits the shape: a 2x2 square at (10.5, 3.25) touches pixels 10-12 by 3-5, and the work follows it.
@@ -426,11 +428,91 @@ static void fitted() {
     away.dx = 200;
     out[0] = 7;
     assert(raster.renderFitted(away, out, 64, 32, box) && box.width == 0 && box.height == 0 && out[0] == 7);
-    assert(!raster.renderFitted(away, out, VectorRasterizer::maxWidth + 1, 32, box));
+
+    // The canvas may be wider than the rasterizer's: the box is what has to fit.
+    FacePose far(s.done(), 0);
+    far.dx = 100;
+    assert(raster.renderFitted(far, out, 128, 32, box) && box.x == 110 && box.width == 3 && out[4] == 255);
     std::printf("  fitted boxes match whole-canvas renders, on and off the edges\n");
 }
 
+// Rotation: + turns clockwise on screen (y down) about the pivot.
+static void rotation() {
+    Shape s;
+    s.polygon({{10, 10}, {12, 10}, {12, 12}, {10, 12}});
+    FacePose pose(s.done(), 0);
+    pose.pivotX = 10, pose.pivotY = 10, pose.rotate = 3.14159265f / 2;  // the square swings from right of the pivot to below it
+    uint8_t out[16];
+    RasterBox box;
+    assert(raster.renderFitted(pose, out, 64, 32, box));
+    assert(box.x == 8 && box.y == 10 && box.width == 2 && box.height == 2);
+    for (int i = 0; i < 4; ++i) assert(out[i] >= 254);
+    std::printf("  rotation: clockwise about the pivot\n");
+}
+
+// The mouth as the display draws it once it moves or turns: each half in its own canvas, joined at the seam (x 64).
+// pivot on the seam, as the display needs for a turn.
+static std::vector<uint8_t> joined(const VectorClip& clip, float dx, float rotate) {
+    constexpr int offsetX = 14, offsetY = 9, seam = 64;
+    std::vector<uint8_t> left(64 * 32), right(64 * 32), both(128 * 32), screen(128 * 32, 0);
+    FacePose pose(clip, clip.last() / 2.0f);
+    pose.pivotX = 50, pose.pivotY = 7;
+    FacePose placed = pose, mirrored = pose;
+    placed.dx = offsetX + dx, placed.dy = offsetY, placed.rotate = rotate;
+    mirrored.dx = offsetX - dx, mirrored.dy = offsetY, mirrored.rotate = -rotate;
+    RasterBox lb, rb;
+    assert(raster.renderFitted(placed, left.data(), 128, 32, lb));
+    assert(raster.renderFitted(mirrored, right.data(), 128, 32, rb));
+    const RasterBox box = VectorRasterizer::mergeMirrored(left.data(), lb, right.data(), rb, seam, both.data(), int(both.size()));
+    assert(box.width > 0 && box.x >= 0 && box.x + box.width <= 128 && box.y >= 0 && box.y + box.height <= 32);
+    for (int y = 0; y < box.height; ++y)
+        for (int x = 0; x < box.width; ++x) screen[(box.y + y) * 128 + box.x + x] = both[y * box.width + x];
+    return screen;
+}
+
+static long coverage(const std::vector<uint8_t>& screen) {
+    long sum = 0;
+    for (uint8_t v : screen) sum += v;
+    return sum;
+}
+
+static void seam() {
+    for (const VectorClip* clip : {&mouthDefaultClip, &mouthWahClip, &mouthWorryClip, &mouthShockClip}) {
+        // Still: the same as one raster mirrored, as drawn today.
+        const std::vector<uint8_t> still = joined(*clip, 0, 0);
+        std::vector<uint8_t> half(64 * 32);
+        FacePose pose(*clip, clip->last() / 2.0f);
+        pose.dx = 14, pose.dy = 9;
+        RasterBox box;
+        assert(raster.renderFitted(pose, half.data(), 64, 32, box));
+        for (int y = 0; y < box.height; ++y)
+            for (int x = 0; x < box.width; ++x) {
+                const uint8_t v = half[y * box.width + x];
+                assert(still[(box.y + y) * 128 + box.x + x] == v && still[(box.y + y) * 128 + 127 - box.x - x] == v);
+            }
+
+        // Moved by whole pixels: the same face, moved.
+        const std::vector<uint8_t> moved = joined(*clip, 2, 0);
+        for (int y = 0; y < 32; ++y)
+            for (int x = 0; x < 126; ++x) assert(moved[y * 128 + x + 2] == still[y * 128 + x]);
+
+        // Moved by half a pixel or turned: no dim line where the halves meet, the face keeps its brightness (within
+        // rounding: about 10; a seam drawn over instead of added loses 200-800).
+        const long full = coverage(still);
+        assert(std::labs(coverage(joined(*clip, 0.5f, 0)) - full) < 100);
+        const std::vector<uint8_t> turned = joined(*clip, 0, 0.08f), back = joined(*clip, 0, -0.08f);
+        assert(std::labs(coverage(turned) - full) < 100);
+
+        // Turned one way is the mirror image of turned the other way: both halves turn together.
+        for (int y = 0; y < 32; ++y)
+            for (int x = 0; x < 128; ++x) assert(std::abs(turned[y * 128 + x] - back[y * 128 + 127 - x]) <= 1);
+    }
+    std::printf("  seam: halves join, move and turn as one\n");
+}
+
 int main() {
+    seam();
+    rotation();
     fitted();
     geometry();
     noseLikeTheBitmap();

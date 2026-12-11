@@ -26,6 +26,71 @@ static unsigned long run(FaceMotion& motion, const SensorData& s, unsigned long 
     return from + ms;
 }
 
+// On the head: every point of a feature, on either side, lands where its own pose puts it, then moved by the head
+// (shifted, lagged by depth, scaled with the side's yaw and rolled about the pivot), on screen.
+static void headMove(const HeadPose& h, float depth, float side, float& x, float& y) {
+    const float rx = (x - headPivotX) * h.scaleX * (1 + side * yawScale * h.yaw), ry = (y - headPivotY) * h.scaleY;
+    const float c = std::cos(h.roll), s = std::sin(h.roll);
+    x = headPivotX + h.shiftX + depth * h.lagX + c * rx - s * ry;
+    y = headPivotY + h.shiftY + depth * h.lagY + s * rx + c * ry;
+}
+
+// Where a side's pose puts a clip point on screen, as the display draws it (the right side in its mirrored canvas).
+static void onScreen(FacePose pose, float offsetX, float offsetY, float side, float& x, float& y) {
+    if (side > 0) {
+        pose.dx += offsetX;
+    } else {
+        pose.dx = offsetX - pose.dx;
+        pose.rotate = -pose.rotate;
+    }
+    pose.dy += offsetY;
+    VectorRasterizer::transformPoint(pose, x, y);
+    if (side < 0) x = 2 * headPivotX - x;
+}
+
+static void onHead() {
+    static const VectorClip clip = {};
+    HeadPose head;
+    head.shiftX = 1.3f, head.shiftY = -0.7f, head.lagX = 0.8f, head.lagY = 0.4f, head.roll = 0.07f;
+    head.scaleX = 1.04f, head.scaleY = 0.97f, head.yaw = 0.5f;
+    FacePose own(clip, 0);
+    own.pivotX = 14, own.pivotY = 18, own.scaleX = 1.1f, own.scaleY = 0.9f, own.skewY = 0.05f, own.dx = 0.6f, own.dy = -0.3f;
+    FacePose left, right;
+    placeOnHead(head, own, own, 15, 0, noseDepth, left, right);
+    for (float side : {1.0f, -1.0f})
+        for (const float* q : {(const float[]){0, 0}, (const float[]){32, 0}, (const float[]){10, 15}, (const float[]){50, 14}}) {
+            float ex = q[0], ey = q[1], ax = q[0], ay = q[1];
+            onScreen(own, 15, 0, side, ex, ey);
+            headMove(head, noseDepth, side, ex, ey);
+            onScreen(side > 0 ? left : right, 15, 0, side, ax, ay);
+            assert(std::fabs(ax - ex) < 1e-3f && std::fabs(ay - ey) < 1e-3f);
+        }
+
+    // Still on a still head: the same points as without it.
+    FacePose still, stillRight;
+    placeOnHead(HeadPose{}, own, own, 15, 0, eyeDepth, still, stillRight);
+    float sx = 10, sy = 15, ox = 10, oy = 15;
+    onScreen(still, 15, 0, 1, sx, sy);
+    onScreen(own, 15, 0, 1, ox, oy);
+    assert(std::fabs(sx - ox) < 1e-4f && std::fabs(sy - oy) < 1e-4f);
+
+    // A mouth's halves (pivot on the seam) still meet there, however the head moves.
+    FacePose mouth(clip, 0);
+    mouth.pivotX = 50, mouth.pivotY = 7, mouth.scaleX = 1.1f, mouth.scaleY = 0.9f;
+    placeOnHead(head, mouth, mouth, 14, 18, mouthDepth, left, right);
+    float lx = 50, ly = 3, rx = 50, ry = 3;
+    onScreen(left, 14, 18, 1, lx, ly);
+    onScreen(right, 14, 18, -1, rx, ry);
+    assert(std::fabs(lx - rx) < 1e-4f && std::fabs(ly - ry) < 1e-4f);
+
+    // movePoint agrees for a point on the left panel.
+    float px = 20, py = 5, qx = 20, qy = 5;
+    head.movePoint(px, py, mouthDepth);
+    headMove(head, mouthDepth, 1, qx, qy);
+    assert(px == qx && py == qy);
+    std::printf("  features ride the head on both sides, and the mouth's halves stay joined\n");
+}
+
 int main() {
     // No accelerometer and not idle: the gaze stays centred and nothing squashes.
     {
@@ -56,10 +121,7 @@ int main() {
         assert(std::fabs(motion.rise() - maxRisePx) < 1e-4f);
         now = run(motion, level(0, 9.81f * tiltSignY), now, 2000);  // all the way down
         assert(std::fabs(motion.rise() + maxDropPx) < 1e-4f);
-        static const VectorClip clip = {};
-        FacePose pose(clip, 0);
-        motion.apply(pose);
-        assert(std::fabs(pose.dy - (faceDrift(now - 8).y + maxDropPx)) < 1e-4f);
+        assert(std::fabs(motion.head().shiftY - (faceDrift(now - 8).y + maxDropPx)) < 1e-4f);
     }
 
     // Head turns and nods: the eyes lag against the rotation, capped, ignore gyro noise, and swing back past
@@ -119,19 +181,19 @@ int main() {
         assert(motion.gazeX() > 0.2f * glancePx && motion.gazeX() < 0.8f * glancePx);  // part way, eased
         now = run(motion, SensorData{}, now, 120);
         assert(motion.gazeX() == glancePx && motion.lift() == glanceLift);
+        // The face turns toward it; the eyes lead by their own share, at most eyeGazePx.
+        assert(std::fabs(motion.eyeGazeX() - std::fmin(eyeGazePx, glancePx * (1 - glanceHeadShare))) < 1e-6f);
+        assert(std::fabs(motion.head().yaw - glancePx * glanceHeadShare / maxTurnPx) < 1e-5f);
         motion.glance(0, 0, glanceMoveMs);
-        run(motion, SensorData{}, now, glanceMoveMs + 16);
-        assert(motion.gazeX() == 0 && motion.lift() == 0);
-        // The breath it is given stretches the eye: none at rest, breathDepth at the top of a sigh.
-        static const VectorClip clip = {};
+        now = run(motion, SensorData{}, now, glanceMoveMs + 16);
+        assert(motion.gazeX() == 0 && motion.lift() == 0 && motion.head().yaw == 0);
+        // The breath it is given stretches the face: none at rest, breathDepth at the top of a sigh.
         motion.breathe(1);
-        FacePose top(clip, 0);
-        motion.apply(top);
-        assert(std::fabs(top.scaleY - (1 + breathDepth)) < 1e-5f);
+        now = run(motion, SensorData{}, now, 8);
+        assert(std::fabs(motion.head().scaleY - (1 + breathDepth)) < 1e-5f);
         motion.breathe(0);
-        FacePose rest(clip, 0);
-        motion.apply(rest);
-        assert(rest.scaleY == 1);
+        run(motion, SensorData{}, now, 8);
+        assert(motion.head().scaleY == 1);
     }
 
     // Boop: the eyes follow a closing hand inward, drift back apart, and a wobble jiggles for a while then stops.
@@ -244,36 +306,35 @@ int main() {
         assert(hiX - loX > driftPxX && hiY - loY > driftPxY);
         assert(faceDrift(12345).x == faceDrift(12345).x);
 
-        // The eyes carry it on top of their gaze.
+        // The face carries it on top of its gaze.
         FaceMotion motion(14, 18);
         run(motion, SensorData{}, 0, 5000);
-        static const VectorClip clip = {};
-        FacePose pose(clip, 0);
-        motion.apply(pose);
         const Drift d = faceDrift(4992);
-        assert(std::fabs(pose.dx - (motion.gazeX() + d.x)) < 1e-6f && std::fabs(pose.dy - d.y) < 1e-6f);
+        assert(std::fabs(motion.head().shiftX - (motion.gazeX() + d.x)) < 1e-6f && std::fabs(motion.head().shiftY - d.y) < 1e-6f);
     }
 
-    // On a pose: bitmaps untouched; clip poses move and scale about the pivot.
+    // Tilt moves and rolls the head; on an eye pose: bitmaps untouched, clip poses get the eye's pivot and approach.
     {
         FaceMotion motion(14, 18);
         run(motion, level(9.81f * 0.5f), 0, 2000);
+        assert(std::fabs(motion.head().shiftX - faceDrift(1992).x - tiltGazePx * 0.5f * tiltSignX) < 0.02f);
+        assert(std::fabs(motion.roll() + rollSign * maxRollRad * 0.5f) < 0.002f && motion.head().roll == motion.roll());
         static const uint8_t image[1] = {255};
         FacePose bitmap = image;
-        motion.apply(bitmap);
+        motion.applyEye(bitmap);
         assert(!bitmap.moved() && bitmap.pivotX == 0);
         static const VectorClip clip = {};
         FacePose pose(clip, 3);
-        motion.apply(pose);
-        assert(pose.pivotX == 14 && pose.pivotY == 18 && pose.moved());
-        assert(pose.mirroredDx == 0);
+        motion.applyEye(pose);
+        assert(pose.pivotX == 14 && pose.pivotY == 18 && pose.mirroredDx == 0 && pose.dx == 0);
         motion.setApproach(1);
         run(motion, level(9.81f * 0.5f), 2000, 500);
         FacePose near(clip, 3);
-        motion.apply(near);
+        motion.applyEye(near);
         assert(std::fabs(near.mirroredDx - approachPx) < 0.01f);
-        assert(std::fabs(pose.scaleY - 1) <= breathDepth + 0.001f);
     }
+
+    onHead();
 
     // The nose's reading of the mouth: a straight edge reads back to the sub-pixel, wherever it sits in its row.
     {
