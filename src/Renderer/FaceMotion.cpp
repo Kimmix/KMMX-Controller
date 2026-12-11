@@ -34,6 +34,8 @@ void FaceMotion::update(const SensorData& sensors, unsigned long now) {
     const float eased = t * t * (3 - 2 * t);
     glanceX = glanceFromX + (glanceToX - glanceFromX) * eased;
     glanceLiftNow = glanceFromLift + (glanceToLift - glanceFromLift) * eased;
+    headGlanceX.step(glanceX * glanceHeadShare, headFollowHz, 1, dt);
+    headGlanceLift.step(glanceLiftNow / maxLift, headFollowHz, 1, dt);
 
     // Squash: a damped spring toward the squash a sudden acceleration asks for (harder push = shorter eye).
     float push = 0;
@@ -62,14 +64,14 @@ void FaceMotion::update(const SensorData& sensors, unsigned long now) {
 
     // The head: everything above but the eyes' own share
     const Drift drift = faceDrift(now);
-    headNow.shiftX = gazeX() - eyeGazeX() + drift.x;
+    headNow.shiftX = clampf(tiltX + headGlanceX.value, -maxGazePx, maxGazePx) + drift.x;
     headNow.shiftY = drift.y - rise();
     headNow.lagX = turning.value;
     headNow.lagY = nodding.value;
     headNow.roll = rollNow;
     headNow.scaleX = 1 + squashAmount * 0.5f;
     headNow.scaleY = (1 + breath) * (1 - squashAmount);
-    headNow.yaw = clampf((turning.value + glanceX * glanceHeadShare) / maxTurnPx, -1, 1);
+    headNow.yaw = clampf((turning.value + headGlanceX.value) / maxTurnPx, -1, 1);
 }
 
 void FaceMotion::wobble(const WobbleStyle& style) { wobbling.kick(style, last); }
@@ -166,12 +168,12 @@ float topEdgeNearSeam(const uint8_t* coverage, int width, int height, int column
 
 float FaceMotion::gazeX() const { return clampf(tiltX + glanceX, -maxGazePx, maxGazePx); }
 
-float FaceMotion::eyeGazeX() const { return clampf(glanceX * (1 - glanceHeadShare), -eyeGazePx, eyeGazePx); }
+float FaceMotion::eyeGazeX() const { return clampf(glanceX - headGlanceX.value, -eyeGazePx, eyeGazePx); }
 
 float FaceMotion::lift() const { return clampf(tiltLift + glanceLiftNow, -maxLift, maxLift); }
 
 float FaceMotion::rise() const {
-    const float share = lift() / maxLift;
+    const float share = clampf(tiltLift / maxLift + headGlanceLift.value, -1, 1);
     return share * (share > 0 ? maxRisePx : maxDropPx);
 }
 

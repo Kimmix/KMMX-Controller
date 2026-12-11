@@ -181,12 +181,20 @@ int main() {
         assert(motion.gazeX() > 0.2f * glancePx && motion.gazeX() < 0.8f * glancePx);  // part way, eased
         now = run(motion, SensorData{}, now, 120);
         assert(motion.gazeX() == glancePx && motion.lift() == glanceLift);
-        // The face turns toward it; the eyes lead by their own share, at most eyeGazePx.
-        assert(std::fabs(motion.eyeGazeX() - std::fmin(eyeGazePx, glancePx * (1 - glanceHeadShare))) < 1e-6f);
-        assert(std::fabs(motion.head().yaw - glancePx * glanceHeadShare / maxTurnPx) < 1e-5f);
+        // The eyes get there first; the face follows smoothly, never past the mark, and settles exactly on its share.
+        assert(motion.eyeGazeX() > glancePx * (1 - glanceHeadShare) + 0.5f);
+        float shift = motion.head().yaw * maxTurnPx;
+        for (int i = 0; i < 200; ++i) {
+            now = run(motion, SensorData{}, now, 8);
+            const float h = motion.head().yaw * maxTurnPx;
+            assert(h >= shift - 1e-6f && h <= glancePx * glanceHeadShare + 1e-6f && h - shift < 0.06f);  // under 0.06 px a frame
+            shift = h;
+        }
+        assert(motion.head().yaw == glancePx * glanceHeadShare / maxTurnPx);
+        assert(std::fabs(motion.eyeGazeX() - glancePx * (1 - glanceHeadShare)) < 1e-6f);
         motion.glance(0, 0, glanceMoveMs);
-        now = run(motion, SensorData{}, now, glanceMoveMs + 16);
-        assert(motion.gazeX() == 0 && motion.lift() == 0 && motion.head().yaw == 0);
+        now = run(motion, SensorData{}, now, 1600);
+        assert(motion.gazeX() == 0 && motion.lift() == 0 && motion.head().yaw == 0 && motion.eyeGazeX() == 0);
         // The breath it is given stretches the face: none at rest, breathDepth at the top of a sigh.
         motion.breathe(1);
         now = run(motion, SensorData{}, now, 8);

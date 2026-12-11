@@ -24,9 +24,11 @@ constexpr float maxRisePx = 2.5f, maxDropPx = 1.5f;
 // Tilt also rolls the face: its lower part hangs toward gravity, this far with gravity fully across the panel.
 constexpr float rollSign = 1.0f;       // flip if the face rolls the wrong way on the suit
 constexpr float maxRollRad = 0.087f;   // 5 degrees
-// Glances: the face turns toward a glance, and the eyes lead it by up to eyeGazePx on their own.
+// Glances: the eyes dart there, and the face follows on a soft spring (no overshoot), turning glanceHeadShare of
+// the way; the eyes lead it by up to eyeGazePx on their own.
 constexpr float glanceHeadShare = 0.7f;
-constexpr float eyeGazePx = 1.0f;
+constexpr float eyeGazePx = 2.0f;
+constexpr float headFollowHz = 1.2f;  // settles in about half a second
 // A turn (yaw) reads as perspective: the side the face turns away from (the near side) widens by this much, the far
 // side narrows, at a full turn (maxTurnPx of turn or glance).
 constexpr float yawScale = 0.06f;
@@ -224,7 +226,7 @@ public:
     float gazeX() const;     // pixels, + = toward the canvas's right: tilt and glances, face and eyes together
     float eyeGazeX() const;  // the eyes' own share of it
     float lift() const;      // share of height, + = taller (looking up)
-    float rise() const;      // pixels the vertical gaze raises the face, + = up
+    float rise() const;      // pixels the vertical gaze raises the face, + = up (the face's part, following glances)
     float roll() const { return rollNow; }        // radians the tilt rolls the face, + = clockwise
     float turn() const { return turning.value; }  // pixels the face lags behind a head turn, + = toward the canvas's right
     float nod() const { return nodding.value; }   // pixels the face lags behind a nod, + = down
@@ -251,6 +253,7 @@ private:
     float approachTarget = 0, approachNow = 0;
     Jelly wobbling;
     Spring turning, nodding;
+    Spring headGlanceX, headGlanceLift;  // the face following a glance: pixels, and a share of maxLift
     HeadPose headNow;
 
 };
