@@ -16,7 +16,7 @@ the points linearly between neighbouring keys and rasterizes the result.
 | Shapes | Closed, filled cubic Bézier contours. Fill rule **non-zero**. White on black, no strokes. |
 | Topology | Every pose of a kind (eye, mouth) has the same contours, in the same order, with the same anchor counts: the Neutral pose's. The tool already enforces this. |
 | Contour order | Shapes sorted by name (e.g. `Cheek`, `Eye`), then sub-path order within the shape. Fixed per kind, the same in every header. |
-| Anti-aliasing | Exact-area coverage, 0-255. Pixels `<= 40` are not drawn (`minimumPixelBrightness`). |
+| Anti-aliasing | Exact-area coverage, 0-255. Pixels `<= 50` are not drawn (`minimumPixelBrightness` in `src/config.h`). |
 
 ## Numbers
 
