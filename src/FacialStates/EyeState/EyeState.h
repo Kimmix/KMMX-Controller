@@ -32,7 +32,7 @@ enum class EyeStateEnum { IDLE,
 /**
  * Eye expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
  * table in EyeState.cpp (clip, motion, auto-reset). Changing state crossfades from the current shape into the
- * new one; only the bitmap faces (heart, googly) wait for the eye to play back to neutral first. The face's motion
+ * new one; only the bitmap googly face waits for the eye to play back to neutral first. The face's motion
  * (FaceMotion, shared with the nose and mouth) places every clip pose on the head, with the eyes' own glance lead,
  * stretch and wobble on top. While idle the eyes play what IdleRhythm conducts:
  * its looks, blinks, winks and sighs, and they breathe with its breath.

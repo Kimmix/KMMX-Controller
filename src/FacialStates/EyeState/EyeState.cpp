@@ -10,6 +10,7 @@ constexpr Motion smile   = {700, 900, 300, 12, Curve::Smooth};
 constexpr Motion playful = {250, 900, 300, 12, Curve::Smooth};
 constexpr Motion bounce  = {250, 1000, 0, 300, Curve::Bounce, Curve::Overshoot};
 constexpr Motion pop     = {300, 900, 0, 0, Curve::Smooth, Curve::Overshoot};
+constexpr Motion popHold = {300, 0, 0, 0, Curve::Smooth, Curve::Overshoot};
 constexpr Motion boop    = {250, 1000 * boopLoopDurationPercent / 100, 0, 300, Curve::Bounce};
 constexpr Motion hold    = {250, 0, 0, 0, Curve::Smooth};
 
@@ -25,6 +26,7 @@ const Expression expressions[] = {
     {EyeStateEnum::BOOP,        &eyeArrowClip,       &boop,    2500},
     {EyeStateEnum::ARROW,       &eyeArrowClip,       &bounce,  0},
     {EyeStateEnum::OEYE,        &eyeCircleClip,      &pop,     0},
+    {EyeStateEnum::HEART,       &eyeHeartClip,       &popHold, 0},
     {EyeStateEnum::SMILE,       &eyeSmileClip,       &smile,   0},
     {EyeStateEnum::ANGRY,       &eyeAngryClip,       &hold,    0},
     {EyeStateEnum::SAD,         &eyeSadClip,         &smooth,  3000},
@@ -72,9 +74,9 @@ bool inBoopRange(uint16_t proximity) {
     return proximity > boopMinThreshold && proximity < boopMaxThreshold;
 }
 
-// Bitmap faces can't blend with a clip: the eye plays back to neutral before switching to one.
+// The googly face is a bitmap and can't blend with a clip: the eye plays back to neutral before switching to it.
 bool isBitmapState(EyeStateEnum state) {
-    return state == EyeStateEnum::HEART || state == EyeStateEnum::GOOGLY;
+    return state == EyeStateEnum::GOOGLY;
 }
 
 }  // namespace
@@ -128,9 +130,6 @@ void EyeState::update() {
         case EyeStateEnum::GOOGLY:
             renderGooglyEye();
             return;
-        case EyeStateEnum::HEART:
-            draw(eyeHeart);
-            return;
         case EyeStateEnum::SLEEP:
             sleepFace();
             return;
@@ -149,7 +148,7 @@ void EyeState::update() {
 }
 
 void EyeState::setState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs) {
-    // A bitmap face (heart, googly) can't blend with a clip: play back to neutral first, then switch
+    // The googly face can't blend with a clip: play back to neutral first, then switch
     if (isBitmapState(newState) && !player.atNeutral()) {
         if (!isReturning) player.exit();
         isReturning = true;
