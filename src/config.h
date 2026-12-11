@@ -58,7 +58,7 @@ const uint8_t panelInitBrightness = 255;        // Initial brightness (0-255)
 const uint16_t minRefreshRate = 240;            // Minimum refresh rate in Hz
 const uint8_t renderFrameMs = 8;               // Render frame period in ms (8 = 125fps, 10 = 100fps, 16 = ~60fps)
 const bool doubleBuffer = true;                // Enable double buffering for smoother animations
-const uint8_t minimumPixelBrightness = 40;      // Minimum pixel brightness threshold for drawing
+const uint8_t minimumPixelBrightness = 50;      // Minimum pixel brightness threshold for drawing
 
 // --- Facial Feature Geometry (pixels) ---
 // Offset: where the top-left of the feature's art lands on the left panel (the right panel mirrors it).
