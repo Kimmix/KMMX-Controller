@@ -5,7 +5,7 @@
 #include "mouthTopology.h"
 #include "viseme/mouthAH.h"
 #include "mouthAngry.h"
-#include "mouthDefault.h"
+#include "mouthBreath.h"
 #include "mouthDrooling.h"
 #include "viseme/mouthEE.h"
 #include "mouthEh.h"

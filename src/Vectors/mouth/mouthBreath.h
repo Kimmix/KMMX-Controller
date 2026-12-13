@@ -1,9 +1,9 @@
 #pragma once
-// mouthDefault - vector, 50x14, 64 frames, loopStart 0, 2 keys
+// mouthBreath - vector, 50x14, 64 frames, loopStart 0, 2 keys
 // Generated from Faces.vectorcraft
 #include "mouthTopology.h"
 
-inline const int16_t PROGMEM mouthDefaultKey1[300] = {
+inline const int16_t PROGMEM mouthBreathKey1[300] = {
     // Mouth
        372,   259,   372,   259,   372,   259,
        416,   251,   416,   251,   416,   251,
@@ -56,5 +56,5 @@ inline const int16_t PROGMEM mouthDefaultKey1[300] = {
        276,   202,   276,   202,   276,   202,
        240,   224,   240,   224,   240,   224,
 };
-inline const VectorKey mouthDefaultKeys[] = {{0, mouthNeutralPoints}, {63, mouthDefaultKey1}};
-inline const VectorClip mouthDefaultClip = {&mouthTopology, mouthDefaultKeys, 2, 64, 0};
+inline const VectorKey mouthBreathKeys[] = {{0, mouthNeutralPoints}, {63, mouthBreathKey1}};
+inline const VectorClip mouthBreathClip = {&mouthTopology, mouthBreathKeys, 2, 64, 0};

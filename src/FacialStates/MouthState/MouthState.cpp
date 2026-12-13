@@ -198,7 +198,7 @@ void MouthState::idle() {
 
     // Breathing: once back at neutral (from an expression or a hint), join the breath when it is at rest
     if (!breathing && player.atNeutral() && rhythm->breath() == 0 && look.look < IdleLook::Smile) breathing = true;
-    if (breathing) player.hold(mouthDefaultClip, rhythm->breath() * mouthDefaultClip.last());
+    if (breathing) player.hold(mouthBreathClip, rhythm->breath() * mouthBreathClip.last());
     draw(player.update());
 }
 
@@ -215,7 +215,7 @@ void MouthState::talk() {
     const uint16_t packed = visemePose;
     const uint8_t opening = packed & 0xFF;
     if (opening == 0) {
-        player.hold(mouthDefaultClip, 0, visemeFadeMs);  // closed: the idle rest frame
+        player.hold(mouthBreathClip, 0, visemeFadeMs);  // closed: the idle rest frame
         return;
     }
     // Openings 1..openingSteps walk the shape's clip from its first frame to its last; a new shape fades in

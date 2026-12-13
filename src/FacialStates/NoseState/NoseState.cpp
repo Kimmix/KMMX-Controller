@@ -14,7 +14,7 @@ const MouthWings mouthWings[] = {
     {&mouthAngryClip, 1.0f},   // a snarl wrinkles it up
     {&mouthWahClip, 0.8f},     // a big grin scrunches it
     {&mouthDroolingClip, 0.4f},
-    {&mouthDefaultClip, 0.4f},  // the idle breath: a hair with every inhale
+    {&mouthBreathClip, 0.4f},  // the idle breath: a hair with every inhale
     {&mouthEEClip, 0.3f},
     {&mouthWorryClip, -0.9f},
     {&mouthPoutClip, -0.7f},

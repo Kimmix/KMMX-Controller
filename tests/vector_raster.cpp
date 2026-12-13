@@ -226,7 +226,7 @@ static const Named clips[] = {
     {"eyeCry", &eyeCryClip, 32, 18}, {"eyeDoubted", &eyeDoubtedClip, 32, 18},
     {"eyeRounded", &eyeRoundedClip, 32, 18}, {"eyeGiggle", &eyeGiggleClip, 32, 18},
     {"eyeUnimpressed", &eyeUnimpressedClip, 32, 18},
-    {"mouthDefault", &mouthDefaultClip, 50, 14}, {"mouthAH", &mouthAHClip, 50, 14},
+    {"mouthBreath", &mouthBreathClip, 50, 14}, {"mouthAH", &mouthAHClip, 50, 14},
     {"mouthEE", &mouthEEClip, 50, 14}, {"mouthOH", &mouthOHClip, 50, 14},
     {"mouthOO", &mouthOOClip, 50, 14}, {"mouthTH", &mouthTHClip, 50, 14},
     {"mouthWah", &mouthWahClip, 50, 14}, {"mouthEh", &mouthEhClip, 50, 14},
@@ -399,7 +399,7 @@ static void expectFitted(const FacePose& pose, const char* name) {
 }
 
 static void fitted() {
-    for (const VectorClip* clip : {&eyeNeutralClip, &eyeSmileClip, &mouthDefaultClip, &noseNeutralClip}) {
+    for (const VectorClip* clip : {&eyeNeutralClip, &eyeSmileClip, &mouthBreathClip, &noseNeutralClip}) {
         FacePose pose(*clip, 0);
         expectFitted(pose, "at the origin");
         pose.dx = 15.3f, pose.dy = 4.6f;
@@ -477,7 +477,7 @@ static long coverage(const std::vector<uint8_t>& screen) {
 }
 
 static void seam() {
-    for (const VectorClip* clip : {&mouthDefaultClip, &mouthWahClip, &mouthWorryClip, &mouthShockClip}) {
+    for (const VectorClip* clip : {&mouthBreathClip, &mouthWahClip, &mouthWorryClip, &mouthShockClip}) {
         // Still: the same as one raster mirrored, as drawn today.
         const std::vector<uint8_t> still = joined(*clip, 0, 0);
         std::vector<uint8_t> half(64 * 32);
