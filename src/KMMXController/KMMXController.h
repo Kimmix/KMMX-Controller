@@ -64,6 +64,12 @@ class KMMXController {
     void setGlitchIntensity(uint8_t intensity);                 // Set glitch intensity 0-100 (affects min/max range)
     uint8_t getGlitchIntensity();                               // Get current glitch intensity as 0-100
 
+    // Eye, mouth and nose size in percent (50-200, 100 = as drawn), kept in NVS across restarts
+    static constexpr size_t FaceSizesSize = 3;
+    bool setFaceSizes(const uint8_t* bytes, size_t size, bool save = true);  // false: rejected, nothing changed
+    void getFaceSizes(uint8_t* bytes) const;
+    void loadFaceSizes();
+
     // FPS counter access
     float getFPS() const;
     int getTargetFPS() const;

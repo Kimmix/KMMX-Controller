@@ -199,8 +199,18 @@ namespace {
 // One side in its own canvas (side 1: the left panel; -1: the mirror's canvas, where screen x runs backwards). The
 // pose's own transform (scale about its pivot, skew, move) is re-expressed about the head pivot, then the head's
 // scale and roll wrap it and its shift moves it: one affine transform, so the shape stays one clean raster.
-FacePose onHead(const HeadPose& head, const FacePose& pose, float offsetX, float offsetY, float depth, float side) {
-    if (!pose.shape) return pose;
+FacePose onHead(const HeadPose& head, const FacePose& own, float offsetX, float offsetY, float depth, float side,
+                const FeatureSize& size) {
+    if (!own.shape) return own;
+    // The size first, folded into the pose's own transform: scaled by k about the centre after it (dx is on screen,
+    // so backwards in the mirror's canvas)
+    const float k = size.scale;
+    FacePose pose = own;
+    pose.scaleX *= k;
+    pose.scaleY *= k;
+    pose.skewY *= k;
+    pose.dx = k * own.dx + side * (k - 1) * (own.pivotX - size.centerX);
+    pose.dy = k * own.dy + (k - 1) * (own.pivotY - size.centerY);
     const float px = headPivotX - offsetX, py = headPivotY - offsetY;  // the head pivot in the feature's canvas
     const float hx = head.scaleX * (1 + side * yawScale * head.yaw), hy = head.scaleY;
     const float roll = side * head.roll;
@@ -225,7 +235,7 @@ FacePose onHead(const HeadPose& head, const FacePose& pose, float offsetX, float
 }  // namespace
 
 void placeOnHead(const HeadPose& head, const FacePose& left, const FacePose& right, float offsetX, float offsetY, float depth,
-                 FacePose& placedLeft, FacePose& placedRight) {
-    placedLeft = onHead(head, left, offsetX, offsetY, depth, 1);
-    placedRight = onHead(head, right, offsetX, offsetY, depth, -1);
+                 FacePose& placedLeft, FacePose& placedRight, const FeatureSize& size) {
+    placedLeft = onHead(head, left, offsetX, offsetY, depth, 1, size);
+    placedRight = onHead(head, right, offsetX, offsetY, depth, -1, size);
 }

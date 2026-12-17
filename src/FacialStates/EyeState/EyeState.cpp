@@ -89,7 +89,8 @@ void EyeState::drawPair(FacePose left, FacePose right) {
     motion->applyEye(left);
     motion->applyEye(right);
     FacePose placedLeft, placedRight;
-    placeOnHead(motion->head(), left, right, eyeOffsetX, eyeOffsetY, FaceMotionConfig::eyeDepth, placedLeft, placedRight);
+    placeOnHead(motion->head(), left, right, eyeOffsetX, eyeOffsetY, FaceMotionConfig::eyeDepth, placedLeft, placedRight,
+                {motion->eyeSize, eyeWidth / 2.0f, eyeHeight / 2.0f});
     display->drawEyes(placedLeft, placedRight);
 }
 

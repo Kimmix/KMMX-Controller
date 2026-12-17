@@ -187,12 +187,17 @@ struct HeadPose {
     void movePoint(float& x, float& y, float depth) const;
 };
 
+// A feature's size setting: scale, about (centerX, centerY) in its own canvas, before the head moves it.
+struct FeatureSize {
+    float scale = 1, centerX = 0, centerY = 0;
+};
+
 // A feature's poses for its two sides (left as drawn on the left panel, right as its mirror; dx and rotate the
 // same way on screen, as the display takes them) moved onto the head. The feature sits at (offsetX, offsetY) on the
 // left panel. Bitmaps pass through unmoved. A turn of the feature's own (rotate) is kept but turns about the head
-// pivot.
+// pivot. size scales the feature in place first (mouth and nose: centre it on the seam so the halves still meet).
 void placeOnHead(const HeadPose& head, const FacePose& left, const FacePose& right, float offsetX, float offsetY, float depth,
-                 FacePose& placedLeft, FacePose& placedRight);
+                 FacePose& placedLeft, FacePose& placedRight, const FeatureSize& size = {});
 
 /**
  * Whole-face movement layered on the clips, so the face looks alive between expressions: gaze that
@@ -234,6 +239,9 @@ public:
     float approach() const { return approachNow * FaceMotionConfig::approachPx; }  // pixels inward, toward the snout
     float jelly() const { return wobbling.amount(); }  // + = shorter and wider
     float closeness() const { return approachNow; }   // the boop hand, smoothed: 0 = none, 1 = closest
+
+    // Size settings (BLE, 1 = as drawn): each feature scales about its own centre, the mouth and nose about the seam.
+    float eyeSize = 1, mouthSize = 1, noseSize = 1;
 
 private:
     float pivotX, pivotY;

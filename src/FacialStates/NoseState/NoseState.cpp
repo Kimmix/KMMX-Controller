@@ -50,7 +50,7 @@ void NoseState::update() {
         pose.skewY = lift / noseWidth;  // the outer end (x = 0) rises by `lift`, the seam stays put
     }
     FacePose left, right;
-    placeOnHead(motion->head(), pose, pose, noseOffsetX, noseOffsetY, noseDepth, left, right);
+    placeOnHead(motion->head(), pose, pose, noseOffsetX, noseOffsetY, noseDepth, left, right, {motion->noseSize, float(noseWidth), noseHeight / 2.0f});
     display->drawNose(left, right);
 }
 
@@ -72,7 +72,9 @@ float NoseState::shiftTarget() {
     float x = headPivotX, y = edge;
     motion->head().movePoint(x, y, mouthDepth);
     const float top = edge - (y - edge) - mouthOffsetY;
-    return clamped((top - restTop) * noseFollow, maxNoseShiftPx);
+    // The resting mouth's top at its size setting (MouthState scales it about its middle row)
+    const float rest = mouthHeight / 2.0f + motion->mouthSize * (restTop - mouthHeight / 2.0f);
+    return clamped((top - rest) * noseFollow, maxNoseShiftPx);
 }
 
 // The wings for the mouth's expression, by how far into it the mouth is (past the end while it overshoots).

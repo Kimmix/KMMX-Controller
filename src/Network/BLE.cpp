@@ -195,6 +195,18 @@ class VisemeScalesCallbacks : public NimBLECharacteristicCallbacks {
         onRead(characteristic, info);
     }
 };
+class FaceSizesCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
+        uint8_t bytes[KMMXController::FaceSizesSize];
+        BLEManager::instance->controller.getFaceSizes(bytes);
+        characteristic->setValue(bytes, sizeof(bytes));
+    }
+    void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& info) override {
+        const auto value = characteristic->getValue();
+        BLEManager::instance->controller.setFaceSizes(value.data(), value.size());
+        onRead(characteristic, info);  // Never leave a rejected payload as the readable value.
+    }
+};
 class VisemeScoresCallbacks : public NimBLECharacteristicCallbacks {
     void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
         const auto status = BLEManager::instance->controller.viseme().snapshot().status;
@@ -332,6 +344,7 @@ void BLEManager::setup() {
     visemeStatus->setCallbacks(new VisemeStatusCallbacks());
     pService->createCharacteristic(BLE_VISEME_SCALES_UUID, BLE_RW)
         ->setCallbacks(new VisemeScalesCallbacks());
+    pService->createCharacteristic(BLE_FACE_SIZES_UUID, BLE_RW)->setCallbacks(new FaceSizesCallbacks());
     visemeScores = pService->createCharacteristic(BLE_VISEME_SCORES_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     visemeScores->setCallbacks(new VisemeScoresCallbacks());
     orientationStatus = pService->createCharacteristic(BLE_ORIENTATION_UUID,

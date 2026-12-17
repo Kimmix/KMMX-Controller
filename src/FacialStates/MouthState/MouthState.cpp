@@ -83,7 +83,8 @@ void MouthState::draw(FacePose pose) {
         jelly.apply(pose);
     }
     FacePose left, right;
-    placeOnHead(motion->head(), pose, pose, mouthOffsetX, mouthOffsetY, FaceMotionConfig::mouthDepth, left, right);
+    placeOnHead(motion->head(), pose, pose, mouthOffsetX, mouthOffsetY, FaceMotionConfig::mouthDepth, left, right,
+                {motion->mouthSize, float(mouthWidth), mouthHeight / 2.0f});
     display->drawMouth(left, right);
 }
 

@@ -1,4 +1,39 @@
 #include "KMMXController.h"
+#include <Preferences.h>
+
+static constexpr uint8_t minFaceSize = 50, maxFaceSize = 200;
+
+bool KMMXController::setFaceSizes(const uint8_t* bytes, size_t size, bool save) {
+    if (size != FaceSizesSize) return false;
+    for (size_t i = 0; i < size; ++i)
+        if (bytes[i] < minFaceSize || bytes[i] > maxFaceSize) return false;
+    uint8_t current[FaceSizesSize];
+    getFaceSizes(current);
+    if (memcmp(current, bytes, size) == 0) return true;  // a slider resending the same value: no flash write
+    faceMotion.eyeSize = bytes[0] / 100.0f;
+    faceMotion.mouthSize = bytes[1] / 100.0f;
+    faceMotion.noseSize = bytes[2] / 100.0f;
+    Preferences prefs;
+    if (save && prefs.begin("face", false)) {
+        prefs.putBytes("sizes", bytes, size);
+        prefs.end();
+    }
+    return true;
+}
+
+void KMMXController::getFaceSizes(uint8_t* bytes) const {
+    bytes[0] = uint8_t(faceMotion.eyeSize * 100 + 0.5f);
+    bytes[1] = uint8_t(faceMotion.mouthSize * 100 + 0.5f);
+    bytes[2] = uint8_t(faceMotion.noseSize * 100 + 0.5f);
+}
+
+void KMMXController::loadFaceSizes() {
+    Preferences prefs;
+    if (!prefs.begin("face", false)) return;
+    uint8_t bytes[FaceSizesSize];
+    if (prefs.getBytes("sizes", bytes, sizeof(bytes)) == sizeof(bytes)) setFaceSizes(bytes, sizeof(bytes), false);
+    prefs.end();
+}
 
 // FPS Counter Access
 float KMMXController::getFPS() const {
