@@ -83,6 +83,29 @@ static void onHead() {
     onScreen(right, 14, 18, -1, rx, ry);
     assert(std::fabs(lx - rx) < 1e-4f && std::fabs(ly - ry) < 1e-4f);
 
+    // A size setting scales the feature on screen about its centre, on either side, before the head moves it.
+    for (float side : {1.0f, -1.0f}) {
+        const FeatureSize size{1.3f, 16, 9};
+        placeOnHead(HeadPose{}, own, own, 15, 0, eyeDepth, left, right, size);
+        float cx = size.centerX, cy = size.centerY;
+        onScreen(FacePose(clip, 0), 15, 0, side, cx, cy);
+        for (const float* q : {(const float[]){0, 0}, (const float[]){32, 0}, (const float[]){10, 15}}) {
+            float ex = q[0], ey = q[1], ax = q[0], ay = q[1];
+            onScreen(own, 15, 0, side, ex, ey);
+            ex = cx + size.scale * (ex - cx), ey = cy + size.scale * (ey - cy);
+            onScreen(side > 0 ? left : right, 15, 0, side, ax, ay);
+            assert(std::fabs(ax - ex) < 1e-3f && std::fabs(ay - ey) < 1e-3f);
+        }
+    }
+    // A sized mouth, centred on the seam, still meets its mirror there, whatever its own pivot.
+    FacePose plain(clip, 0);
+    plain.dy = 0.5f;
+    placeOnHead(head, plain, plain, 14, 18, mouthDepth, left, right, {1.4f, 50, 7});
+    lx = 50, ly = 3, rx = 50, ry = 3;
+    onScreen(left, 14, 18, 1, lx, ly);
+    onScreen(right, 14, 18, -1, rx, ry);
+    assert(std::fabs(lx - rx) < 1e-4f && std::fabs(ly - ry) < 1e-4f);
+
     // movePoint agrees for a point on the left panel.
     float px = 20, py = 5, qx = 20, qy = 5;
     head.movePoint(px, py, mouthDepth);
