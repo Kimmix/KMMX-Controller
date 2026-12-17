@@ -24,7 +24,7 @@ The KMMX controller supports two hardware versions with different capabilities:
 
 ## Pairing
 
-No pairing or encryption is required. Any client in range can read and write every characteristic.
+No pairing or encryption is required. Any client in range can use the operations listed for each characteristic.
 
 ---
 
@@ -212,6 +212,7 @@ Notifies every 250 ms while connected. Optional: panels hide the device reading 
 
 | Name | UUID | Properties | Data Format | Description |
 |------|------|------------|-------------|-------------|
+| Firmware Commit | `b9725d09-7546-4e0b-9b91-486e25012a02` | READ | UTF-8 text without a terminator | First 12 hex digits of the firmware's build-time Git commit, with `-dirty` when the checkout had staged, unstaged, or untracked changes. Source archives without Git metadata report `unknown`. Older firmware may omit this characteristic. |
 | Reboot | `e5f6a7b8-c9d0-4e5f-a0b1-2c3d4e5f6a7b` | WRITE | `uint8_t` (0/1) | Triggers system reboot. Write non-zero value to reboot. |
 | Slot Machine Enable | `a1a2a3a4-b1b2-4c1c-d1d2-e1e2e3e4e5f5` | READ, WRITE | `uint8_t` (0/1) | `1` starts game mode; `0` stops it and restores the normal face. |
 

@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include "config.h"
 #include "BLE_UUIDs.h"
+#include "firmware_git.h"
 
 BLEManager* BLEManager::instance = nullptr;
 
@@ -233,6 +234,9 @@ void BLEManager::setup() {
 
     // Create BLE Service
     pService = pServer->createService(BLE_SERVICE_UUID);
+
+    pService->createCharacteristic(BLE_FIRMWARE_GIT_COMMIT_UUID, NIMBLE_PROPERTY::READ)
+        ->setValue(reinterpret_cast<const uint8_t*>(FIRMWARE_GIT_COMMIT), sizeof(FIRMWARE_GIT_COMMIT) - 1);
 
     // Create characteristics with Read & Write properties
     auto* displayBrightnessCharacteristic = pService->createCharacteristic(
