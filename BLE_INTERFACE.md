@@ -24,7 +24,7 @@ The KMMX controller supports two hardware versions with different capabilities:
 
 ## Pairing
 
-No pairing or encryption is required. Any client in range can read and write every characteristic.
+No pairing or encryption is required. Any client in range can use the operations listed for each characteristic.
 
 ---
 
@@ -87,7 +87,7 @@ padding. Each settings write replaces the complete record atomically.
 | Settings offset | Type | Meaning / validation |
 |---|---|---|
 | 0 | uint8 | Version, exactly 2 |
-| 1 | float32 | Fixed RMS opening threshold, 50–10,000; default 700 |
+| 1 | float32 | Fixed RMS opening threshold, 0–10,000 (0 keeps the gate open); default 700 |
 | 5 | float32 | Mouth gain, 0.25–4; default 1 |
 | 9 | uint8 | Response: 0 Snappy, 1 Natural (default), 2 Smooth |
 
@@ -130,14 +130,14 @@ level.
 **Signal behavior:** Open at RMS >= threshold. Close after 80 ms continuously below
 80% of threshold. A threshold change re-evaluates on the next audio frame without the
 old hold timer. Sustained speech never changes the threshold. While open, target
-opening is `pow(clamp(max(RMS - threshold, 0) * gain / 80, 0, 1), 0.8)`; otherwise zero. At defaults the target starts above RMS 13 and reaches full
-opening at RMS 93. Response attack/
+opening is `pow(clamp(max(RMS - threshold, 0) * gain / 80, 0, 1), 0.8)`; otherwise zero. At defaults the target starts above RMS 700 and reaches full
+opening at RMS 780. Response attack/
 release constants in milliseconds: Snappy 25/70, Natural 50/120, Smooth 90/200.
 The 16 kHz, 512-sample Hann analysis window spans 32 ms and advances by 256 samples (16 ms); browser writes also incur
 BLE/queue latency. Shape switching needs a continuous 15% winning margin for 32 ms.
 
 **Session-only tuning:** Settings live in RAM. Every reboot restores
-threshold 13, mouth gain 1, and Natural response. Temporary expressions
+threshold 700, mouth gain 1, and Natural response. Temporary expressions
 and BLE disconnects preserve tuning while the controller remains powered.
 There are no viseme NVS reads, writes, save timers, retries, or save indicators.
 Previously saved viseme records are ignored and left untouched; unrelated NVS data
@@ -183,7 +183,7 @@ Panel motion settings display pitch and roll to one decimal place, with meter
 ranges ±90° and ±180° respectively. Clamp only the visual fill, retaining
 the actual numeric reading. Values follow the existing sensor-coordinate conventions.
 Yaw tracking and its payload field have been removed. Update both panel and firmware
-for orientation v2; v1 packets are unsupported. There is no recenter command. This stream is independent of lip sync
+for orientation v2; v1 packets are unsupported. Recenter (below) makes the current pose level; later packets report pitch and roll relative to it. This stream is independent of lip sync
 and motion-feature enable flags.
 
 ### Display FPS
@@ -199,6 +199,26 @@ and motion-feature enable flags.
 
 Notifies every 250 ms while connected. Optional: panels hide the device reading when it is absent.
 
+### Face size
+
+| Characteristic | UUID | Properties | Length |
+|---|---|---|---|
+| Face Sizes | `b9725d08-7546-4e0b-9b91-486e25012a02` | READ, WRITE | 3 bytes |
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | uint8 | Eye size, percent (50–200, 100 = as drawn) |
+| 1 | uint8 | Mouth size, percent (50–200) |
+| 2 | uint8 | Nose size, percent (50–200) |
+
+Always write all three bytes. A write that is not exactly 3 bytes, or has a byte outside 50–200, is rejected and
+changes nothing; after any write the readable value is the sizes in use. The controller saves the sizes in flash, so
+they survive a restart: read them on connect rather than writing defaults. Eyes scale about their own centre; the
+mouth and nose scale about the centre seam (the inner edge of each half, at its middle row) so their mirrored halves
+stay joined, and the nose rides on the mouth's top edge as the mouth grows. The heart and googly eyes, and the
+tear, blush and spiral effects, keep their size. Optional: vector-face firmware only; panels hide the control
+when it is absent.
+
 ### LED Brightness Control
 
 | Name | UUID | Properties | Data Format | Description |
@@ -212,10 +232,13 @@ Notifies every 250 ms while connected. Optional: panels hide the device reading 
 
 | Name | UUID | Properties | Data Format | Description |
 |------|------|------------|-------------|-------------|
+| Firmware Commit | `b9725d09-7546-4e0b-9b91-486e25012a02` | READ | UTF-8 text without a terminator | First 12 hex digits of the firmware's build-time Git commit, with `-dirty` when the checkout had staged, unstaged, or untracked changes. Source archives without Git metadata report `unknown`. Older firmware may omit this characteristic. |
 | Reboot | `e5f6a7b8-c9d0-4e5f-a0b1-2c3d4e5f6a7b` | WRITE | `uint8_t` (0/1) | Triggers system reboot. Write non-zero value to reboot. |
 | Slot Machine Enable | `a1a2a3a4-b1b2-4c1c-d1d2-e1e2e3e4e5f5` | READ, WRITE | `uint8_t` (0/1) | `1` starts game mode; `0` stops it and restores the normal face. |
+| Slot Machine Spin | `b9725d0a-7546-4e0b-9b91-486e25012a02` | WRITE | `uint8_t` (non-zero) | Spins the reels as a boop does. Ignored while game mode is off or the reels are already spinning; zero is rejected. Older firmware may omit this characteristic. |
+| Recenter | `b9725d0b-7546-4e0b-9b91-486e25012a02` | WRITE | `uint8_t` (non-zero) | The head pose at the next sensor sample becomes level: Orientation then reports pitch and roll relative to it. Kept in RAM until the next recenter or reboot; gestures are unaffected. Zero is rejected. Older firmware may omit this characteristic. |
 
-While game mode is enabled, a completed proximity boop spins the three reels. Holding the sensor does not repeat a spin; the player must release and boop again. Wins flash the horn LED, losses dim it, and its previous brightness is restored after the result. The proximity sensor cannot start game mode by itself.
+While game mode is enabled, a completed proximity boop, or a write to Slot Machine Spin, spins the three reels. Holding the sensor does not repeat a spin; the player must release and boop again. Wins flash the horn LED, losses dim it, and its previous brightness is restored after the result. The proximity sensor cannot start game mode by itself.
 
 ### Motion Detection & Glitch Control
 
@@ -269,7 +292,7 @@ While game mode is enabled, a completed proximity boop spins the three reels. Ho
 ✅ Eye State
 ✅ Mouth State
 ✅ Viseme
-✅ Viseme Settings v2, Status v3 (2)
+✅ Viseme Settings v2, Scales, Status v3 (3)
 ✅ Viseme scores
 ✅ Orientation v2 (reports unsupported on V2)
 ✅ Display FPS
@@ -277,8 +300,11 @@ While game mode is enabled, a completed proximity boop spins the three reels. Ho
 ✅ Cheek Brightness
 ✅ Cheek Background Color
 ✅ Cheek Fade Color
+✅ Firmware Commit
 ✅ Reboot
 ✅ Slot Machine Enable
+✅ Slot Machine Spin
+✅ Recenter
 ✅ Glitch Trigger
 ✅ Motion Enable Flags
 ✅ Tap Sensitivity
@@ -286,10 +312,11 @@ While game mode is enabled, a completed proximity boop spins the three reels. Ho
 
 ### V4 Only
 🆕 Fan Speed
+🆕 Face Sizes (vector-face firmware)
 
 **Total Characteristics:**
-- V2: 25 characteristics
-- V4: 26 characteristics (25 + fan control)
+- V2: 29 characteristics
+- V4: 31 characteristics (29 + fan control + face sizes)
 
 ---
 
@@ -300,5 +327,7 @@ While game mode is enabled, a completed proximity boop spins the three reels. Ho
 | 1.0 | Initial | Original KMMX-Fursuit BLE specification (V2 hardware) |
 | 2.0 | 2026-06 | Added V4 hardware support, fan control characteristics, hardware version documentation |
 | 2.1 | 2026-07 | Added BLE-controlled slot machine game mode |
+| 2.2 | 2026-12 | Added face sizes (eye, mouth and nose size, saved on the controller) |
+| 2.3 | 2026-12 | Added Slot Machine Spin and Recenter commands; noise gate threshold may be 0 |
 
 Viseme session-only tuning revision: 2026-11-07. See protocol and compatibility above.

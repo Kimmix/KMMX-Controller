@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
-#include "Renderer/Clip.h"  // generated clip headers declare Clip objects
 
+// Single-frame art drawn as bitmaps: icons (blush) and the googly eye. The eye, mouth and nose clips are vectors:
+// Vectors/Vectors.h.
 #include "Icons.h"
-#include "mouth/mouthBitmaps.h"
-#include "eyes/eyeBitmaps.h"
+#include "eyes/eyeBitmap.h"

@@ -1,46 +1,51 @@
 #pragma once
 #include <stdint.h>
+#include "VectorClip.h"
+
+// A face clip: key poses on a frame timeline, rasterized by the display (src/Vectors/VECTOR_SPEC.md).
+using Clip = VectorClip;
 
 /**
- * A pose to draw: two neighbouring frames and how far between them the pose is.
- * The display blends them per pixel, so motion stays smooth between rendered frames.
- * A plain bitmap pointer converts to a frame with no blend.
+ * What the display draws for a face feature: a clip at a pose (rasterized), or a fixed bitmap pose
+ * (heart, googly eye). A bitmap pointer converts implicitly.
+ *
+ * A clip pose can also fade out a previous shape (`from`, the points it showed, blended in by `fromWeight`) and
+ * be moved and scaled as a whole (gaze, squash, breathing). All of it is applied to the points before
+ * rasterizing, so the result stays one clean anti-aliased shape.
  */
-struct AnimFrame {
-    const uint8_t* a = nullptr;  // frame at or before the pose
-    const uint8_t* b = nullptr;  // next frame
-    uint8_t mix = 0;             // weight of b, 0-255
+struct FacePose {
+    const uint8_t* bitmap = nullptr;    // set for a bitmap
+    const VectorClip* shape = nullptr;  // set for a clip pose
+    float pose = 0;                     // frame position on the clip's timeline; a little past either end extrapolates
 
-    AnimFrame() = default;
-    AnimFrame(const uint8_t* frame) : a(frame), b(frame) {}
-    AnimFrame(const uint8_t* from, const uint8_t* to, uint8_t weight) : a(from), b(to), mix(weight) {}
+    const float* from = nullptr;  // anchorCount * 6 points in pixels, same topology as `shape`
+    float fromWeight = 0;         // 1 = all `from`, 0 = all the clip pose
+    uint16_t fromId = 0;          // changes whenever `from` is refilled, so the display knows its cache is stale
 
-    // The closer of the two bitmaps, for consumers that need a single image (OLED mirror).
-    const uint8_t* nearest() const { return mix < 128 ? a : b; }
+    // Scale about (pivotX, pivotY), skew, rotate about the pivot, then move by (dx + mirroredDx, dy); pixels. dx and
+    // rotate move both mirrored copies the same way on screen (the display draws the second one separately; for the
+    // mouth and nose, whose halves meet at the seam, keep pivotX on the seam so the halves turn as one); mirroredDx
+    // moves each the same way in its own canvas, so mirrored copies move apart or together (one raster serves both).
+    float dx = 0, dy = 0, mirroredDx = 0;
+    float scaleX = 1, scaleY = 1;
+    float pivotX = 0, pivotY = 0;
+    // Skew: each point also moves down by skewY px for every px its x lies right of pivotX (up, left of it). Small
+    // values read as a rotation about the pivot; on a mirrored feature pivoting at the seam, the two halves bend
+    // into a V or a peak together.
+    float skewY = 0;
+    float rotate = 0;  // radians, + = clockwise on screen
+
+    FacePose() = default;
+    FacePose(const uint8_t* image) : bitmap(image) {}
+    FacePose(const VectorClip& clip, float at) : shape(&clip), pose(at) {}
+
+    bool moved() const { return dx != 0 || dy != 0 || mirroredDx != 0 || scaleX != 1 || scaleY != 1 || skewY != 0 || rotate != 0; }
 };
 
-/**
- * An animated bitmap strip, emitted by the bitmap generator (see src/Bitmaps/BITMAP_SPEC.md).
- * Frame 0 is the neutral pose, the last frame is the full expression, sampled at even steps.
- * The loop region runs from loopStart to the last frame (loopStart is 0 when there is no loop).
- */
-struct Clip {
-    const uint8_t* const* frames;
-    uint16_t frameCount;
-    uint16_t loopStart;
-
-    uint16_t last() const { return frameCount > 1 ? frameCount - 1 : 0; }
-
-    // Sample the strip at a fractional frame position (0 .. last()), clamped to the strip.
-    AnimFrame at(float pose) const {
-        if (frames == nullptr || frameCount == 0) return AnimFrame();
-        if (pose <= 0 || frameCount == 1) return AnimFrame(frames[0]);
-        if (pose >= last()) return AnimFrame(frames[last()]);
-
-        const uint16_t index = (uint16_t)pose;
-        const uint8_t mix = (uint8_t)((pose - index) * 255.0f + 0.5f);
-        if (mix == 0) return AnimFrame(frames[index]);
-        if (mix == 255) return AnimFrame(frames[index + 1]);
-        return AnimFrame(frames[index], frames[index + 1], mix);
-    }
-};
+// Whether two poses draw the same pixels without rasterizing them.
+inline bool samePose(const FacePose& a, const FacePose& b) {
+    return a.bitmap == b.bitmap && a.shape == b.shape && a.pose == b.pose && a.from == b.from &&
+           a.fromWeight == b.fromWeight && a.fromId == b.fromId && a.dx == b.dx && a.dy == b.dy && a.mirroredDx == b.mirroredDx &&
+           a.scaleX == b.scaleX && a.scaleY == b.scaleY && a.pivotX == b.pivotX && a.pivotY == b.pivotY &&
+           a.skewY == b.skewY && a.rotate == b.rotate;
+}

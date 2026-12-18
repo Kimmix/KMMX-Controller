@@ -23,7 +23,7 @@
 
 ## Features
 
-- **Animated eyes and mouth** on HUB75 LED matrices: blinking, emotes, custom bitmap expressions
+- **Animated eyes and mouth** on HUB75 LED matrices: blinking, emotes, vector expressions morphed on the fly
 - **Audio-reactive visemes** from an I2S microphone
 - **Boop sensing** with an APDS9930 or VL6180X proximity sensor
 - **Motion reactions** from an MPU6050 IMU
@@ -32,7 +32,12 @@
 
 ## Expressions
 
-Eyes and mouths are 8-bit grayscale bitmaps in `src/Bitmaps/`, animated frame by frame and mirrored onto the second panel.
+Eyes, mouths and the nose are vector shapes in `src/Vectors/`: a few key poses per expression, morphed and rasterized on the
+fly with anti-aliasing, then mirrored onto the second panel. One expression crossfades straight into the next, lip-sync
+shapes blend into each other, and the eyes follow head tilt, glance around, breathe and squash on bumps
+(`src/Renderer/FaceMotion.h`). The nose rides on the mouth on a spring, lifting and squashing as it opens, its wings
+lifting or drooping with the expression, and it winces at a boop. Static art (googly
+eye, blush) stays in `src/Bitmaps/`.
 
 | | Available |
 | --- | --- |
@@ -114,18 +119,21 @@ Where to configure things:
 - Matrix, animation, sensor and feature flags: `src/config.h`
 - Drivers: `src/Devices/`
 - BLE service and characteristics: [BLE_INTERFACE.md](BLE_INTERFACE.md)
-- Bitmap headers live in `src/Bitmaps/`; the generator tool is private and not included.
+- Eye and mouth clips live in `src/Vectors/` (format: [VECTOR_SPEC.md](src/Vectors/VECTOR_SPEC.md)); the tool that
+  generates them from the VectorCraft pose sheet is private and not included.
 
-Host-side tests (no board needed) cover boop, fan PWM, viseme scoring and the startup queue:
+Host-side tests (no board needed) cover boop, fan PWM, viseme scoring, the startup queue, the vector rasterizer, clip
+playback and crossfades, and face motion.
+Pass a host g++:
 
 ```bash
-python tests/run_host_tests.py
+python tests/run_host_tests.py --compiler path/to/g++
 ```
 
 <details>
 <summary>Project layout</summary>
 
-- `src/` firmware: `Bitmaps/`, `Devices/`, `FacialStates/`, `Games/`, `KMMXController/`, `Network/`, `Renderer/`, `Types/`, `Utils/`, `config.h`, `main.cpp`
+- `src/` firmware: `Bitmaps/`, `Vectors/`, `Devices/`, `FacialStates/`, `Games/`, `KMMXController/`, `Network/`, `Renderer/`, `Types/`, `Utils/`, `config.h`, `main.cpp`
 - `boards/` custom board definitions and pin maps
 - `scripts/` PlatformIO build patches for the HUB75 library
 - `tests/` host-side tests (boop, fan PWM, viseme scoring)

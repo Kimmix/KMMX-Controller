@@ -58,14 +58,18 @@ const uint8_t panelInitBrightness = 255;        // Initial brightness (0-255)
 const uint16_t minRefreshRate = 240;            // Minimum refresh rate in Hz
 const uint8_t renderFrameMs = 8;               // Render frame period in ms (8 = 125fps, 10 = 100fps, 16 = ~60fps)
 const bool doubleBuffer = true;                // Enable double buffering for smoother animations
-const uint8_t minimumPixelBrightness = 40;      // Minimum pixel brightness threshold for drawing
+const uint8_t minimumPixelBrightness = 50;      // Minimum pixel brightness threshold for drawing
 
-// --- Facial Feature Geometry (position and size in pixels) ---
+// --- Facial Feature Geometry (pixels) ---
+// Offset: where the top-left of the feature's art lands on the left panel (the right panel mirrors it).
+// Width x height: the size of the feature's artboard in the vector sheet (Faces.vectorcraft), so keep these in step
+// with it. They set pivots and the 32x18 heart and googly eye bitmaps; nothing is clipped to them: a shape can move
+// anywhere on the panel.
 // Nose
 const uint8_t noseWidth = 8;
 const uint8_t noseHeight = 5;
 const uint8_t noseOffsetX = 56;
-const uint8_t noseOffsetY = 7;
+const uint8_t noseOffsetY = 10;
 
 // Eyes
 const uint8_t eyeWidth = 32;
@@ -96,11 +100,6 @@ const uint16_t sideLEDFadeInterval = 100;       // Wave update interval (ms) - s
 
 // --- Horn LED ---
 const uint8_t hornBrightness = 30;             // Horn brightness (0-100)
-
-// --- Fan Control ---
-#if HAS_FAN_CONTROL
-const uint8_t fanDefaultSpeed = 0;              // Default fan speed on startup (0-100, 0 = off for safety)
-#endif
 
 // ============================================================================
 // SECTION 5: Sensor and Interaction Configuration

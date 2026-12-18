@@ -97,6 +97,10 @@ void SlotMachine::setEnabled(bool value) {
     }
 }
 
+void SlotMachine::requestSpin() {
+    if (isEnabled()) spinRequested.store(true);
+}
+
 bool SlotMachine::isEnabled() const {
     return enabled.load();
 }

@@ -5,7 +5,6 @@
 void KMMXController::resetIdleTime(KMMXController* controller) {
     controller->eyeState.playPrevState();
     controller->mouthState.playPrevState();  // Restore previous state, not just reset animation
-    controller->mouthState.setSlowAnimation(false);
     controller->stillTime = 0;
     controller->motionCounter = 0;
     controller->isSleeping = false;
@@ -20,7 +19,6 @@ void KMMXController::resetIdleTime() {
     if (isSleeping) {
         eyeState.playPrevState();
         mouthState.playPrevState();  // Restore previous state, not just reset animation
-        mouthState.setSlowAnimation(false);
         hornLED.setBrightness(prevHornBright, 5);  // only restore when waking; awake boops must not touch the horn
     }
     stillTime = 0;
@@ -37,7 +35,6 @@ void KMMXController::enterSleep(KMMXController* controller) {
     controller->hornLED.setBrightness(5);
     controller->eyeState.setState(EyeStateEnum::SLEEP, false, 0);  // Temporary, no timeout (manual control)
     controller->mouthState.setState(MouthStateEnum::IDLE, false, 0);  // Set mouth to idle
-    controller->mouthState.setSlowAnimation(true);
     controller->isSleeping = true;
 
     if (enableMotionDebug) {

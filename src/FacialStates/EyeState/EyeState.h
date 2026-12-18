@@ -3,9 +3,12 @@
 #include <Adafruit_Sensor.h>
 #include "Devices/LEDMatrixDisplay/Hub75DMA.h"
 #include "Bitmaps/Bitmaps.h"
+#include "Vectors/Vectors.h"
 #include "Utils/Utils.h"
 #include "Renderer/GooglyEye.h"
 #include "Renderer/ClipPlayer.h"
+#include "Renderer/FaceMotion.h"
+#include "Renderer/IdleRhythm.h"
 #include "Types/SensorData.h"
 
 enum class EyeStateEnum { IDLE,
@@ -28,12 +31,15 @@ enum class EyeStateEnum { IDLE,
 
 /**
  * Eye expressions. One ClipPlayer draws everything; expressions that play a clip are listed in a
- * table in EyeState.cpp (clip, motion, auto-reset). Changing state first plays the current pose back
- * to neutral, then starts the new state, so transitions never pop.
+ * table in EyeState.cpp (clip, motion, auto-reset). Changing state crossfades from the current shape into the
+ * new one; only the bitmap googly face waits for the eye to play back to neutral first. The face's motion
+ * (FaceMotion, shared with the nose and mouth) places every clip pose on the head, with the eyes' own glance lead,
+ * stretch and wobble on top. While idle the eyes play what IdleRhythm conducts:
+ * its looks, blinks, winks and sighs, and they breathe with its breath.
  */
 class EyeState {
    public:
-    EyeState(Hub75DMA* display);
+    EyeState(Hub75DMA* display, const IdleRhythm* rhythm, FaceMotion* motion);
     void update();
     void setState(EyeStateEnum newState, bool isPersistent = false, unsigned long durationMs = 0);
     void savePrevState(EyeStateEnum newState);
@@ -42,16 +48,22 @@ class EyeState {
     void setSensorData(const SensorData& data);
     void setBoopCompleted(bool completed);
     void releaseBoop(unsigned long durationMs);
+    // A jelly wobble of the eyes (on a boop, with the heart).
+    void wobble(const WobbleStyle& style);
+    // How close a boop hand is, smoothed: 0 = none, 1 = at the closest boop distance (or touching).
+    float boopCloseness() const { return motion->closeness(); }
 
    private:
     Hub75DMA* display;
-    ClipPlayer player{eyeDefault};
+    const IdleRhythm* rhythm;
+    ClipPlayer player{eyeNeutralClip};
+    FaceMotion* motion;
     SensorData sensorData;
     GooglyEye googlyEye;
     EyeStateEnum prevState = EyeStateEnum::IDLE, currentState = EyeStateEnum::IDLE;
     bool boopCompleted = false;
 
-    // State change waiting for the player to return to neutral
+    // Switch to a bitmap face waiting for the player to return to neutral
     bool isReturning = false;
     EyeStateEnum pendingState = EyeStateEnum::IDLE;
     bool pendingPersistent = false;
@@ -60,11 +72,10 @@ class EyeState {
     unsigned long stateStartTime = 0;       // When current state started (for auto-reset)
     unsigned long customResetDuration = 0;  // Custom duration override (0 = use the expression's auto-reset)
 
-    // Idle glances and blinking
-    unsigned long nextIdleAction;
-    unsigned long nextBlink;
-    uint8_t idleLook = 0;        // index into the idle look table, 0 = neutral
-    bool idleCorrected = false;  // already made the small correction glance
+    // Following the conductor: the last look, look shape and blink cue taken up
+    uint16_t seenLook = 0, shapeLook = 0, seenBlink = 0;
+    bool reapplyLook = false;  // after a blink: reopen into the current look
+    bool glancing = false;     // the gaze is off centre for a look
 
     uint16_t blinkMs = 150;      // whole blink, close + open
     bool blinkClosing = false;
@@ -72,14 +83,21 @@ class EyeState {
     uint8_t blinkCount = 0;
     unsigned long blinkResumeAt = 0;  // non-zero while paused between double-blink halves
 
+    // Wink: one eye closes while idle (instead of a blink); 0 = not winking
+    unsigned long winkStart = 0;
+    bool winkRight = false;
+
     // Sleep: eyes close over fullSleepCloseMs
     unsigned long startSleepTime;
     unsigned long nextSleepStep = 0;
 
     void applyState(EyeStateEnum newState, bool isPersistent, unsigned long durationMs);
+    void draw(const FacePose& pose) { drawPair(pose, pose); }
+    void drawPair(FacePose left, FacePose right);
+    void drawWink(const FacePose& open);
     void idleFace();
-    void updateIdleLook();
-    void checkAndTriggerBlink();
+    void followGaze(bool free);
+    void beginBlink();
     void startBlink();
     void blink();
     void sleepFace();

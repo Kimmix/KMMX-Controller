@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include "config.h"
 #include "BLE_UUIDs.h"
+#include "firmware_git.h"
 
 BLEManager* BLEManager::instance = nullptr;
 
@@ -65,6 +66,8 @@ static void setDisplayEffectDirection(KMMXController& controller, uint8_t value)
 static void rebootController(KMMXController& controller, uint8_t) { controller.reboot(); }
 static void setSlotMachineEnabled(KMMXController& controller, uint8_t value) { controller.setSlotMachineEnabled(value); }
 static void triggerGlitch(KMMXController& controller, uint8_t value) { controller.triggerGlitch(value); }
+static void spinSlotMachine(KMMXController& controller, uint8_t) { controller.spinSlotMachine(); }
+static void recenterOrientation(KMMXController& controller, uint8_t) { controller.recenterOrientation(); }
 static void setMotionFlags(KMMXController& controller, uint8_t value) { controller.setMotionEnableFlags(value); }
 static void setTapSensitivity(KMMXController& controller, uint8_t value) { controller.setTapSensitivity(value); }
 static void setGlitchIntensity(KMMXController& controller, uint8_t value) { controller.setGlitchIntensity(value); }
@@ -194,6 +197,18 @@ class VisemeScalesCallbacks : public NimBLECharacteristicCallbacks {
         onRead(characteristic, info);
     }
 };
+class FaceSizesCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
+        uint8_t bytes[KMMXController::FaceSizesSize];
+        BLEManager::instance->controller.getFaceSizes(bytes);
+        characteristic->setValue(bytes, sizeof(bytes));
+    }
+    void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& info) override {
+        const auto value = characteristic->getValue();
+        BLEManager::instance->controller.setFaceSizes(value.data(), value.size());
+        onRead(characteristic, info);  // Never leave a rejected payload as the readable value.
+    }
+};
 class VisemeScoresCallbacks : public NimBLECharacteristicCallbacks {
     void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
         const auto status = BLEManager::instance->controller.viseme().snapshot().status;
@@ -233,6 +248,9 @@ void BLEManager::setup() {
 
     // Create BLE Service
     pService = pServer->createService(BLE_SERVICE_UUID);
+
+    pService->createCharacteristic(BLE_FIRMWARE_GIT_COMMIT_UUID, NIMBLE_PROPERTY::READ)
+        ->setValue(reinterpret_cast<const uint8_t*>(FIRMWARE_GIT_COMMIT), sizeof(FIRMWARE_GIT_COMMIT) - 1);
 
     // Create characteristics with Read & Write properties
     auto* displayBrightnessCharacteristic = pService->createCharacteristic(
@@ -303,6 +321,11 @@ void BLEManager::setup() {
         BLE_GLITCH_TRIGGER_CHARACTERISTIC_UUID,
         BLE_WRITE);
 
+    pService->createCharacteristic(BLE_SLOT_MACHINE_SPIN_UUID, BLE_WRITE)
+        ->setCallbacks(new ByteWriteCallbacks(F("[BLE] Slot Machine spin: "), spinSlotMachine, nullptr, validNonZero));
+    pService->createCharacteristic(BLE_ORIENTATION_RECENTER_UUID, BLE_WRITE)
+        ->setCallbacks(new ByteWriteCallbacks(F("[BLE] Recenter: "), recenterOrientation, nullptr, validNonZero));
+
     auto* motionEnableFlagsCharacteristic = pService->createCharacteristic(
         BLE_MOTION_ENABLE_FLAGS_CHARACTERISTIC_UUID,
         BLE_RW);
@@ -328,6 +351,7 @@ void BLEManager::setup() {
     visemeStatus->setCallbacks(new VisemeStatusCallbacks());
     pService->createCharacteristic(BLE_VISEME_SCALES_UUID, BLE_RW)
         ->setCallbacks(new VisemeScalesCallbacks());
+    pService->createCharacteristic(BLE_FACE_SIZES_UUID, BLE_RW)->setCallbacks(new FaceSizesCallbacks());
     visemeScores = pService->createCharacteristic(BLE_VISEME_SCORES_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     visemeScores->setCallbacks(new VisemeScoresCallbacks());
     orientationStatus = pService->createCharacteristic(BLE_ORIENTATION_UUID,

@@ -28,7 +28,7 @@ BoopResult Boop::update(uint16_t proximity, unsigned long now) {
         case State::APPROACHING:
             if (proximity >= boopMaxThreshold) {
                 state = State::HELD;
-                return {BoopEvent::COMPLETED, speedFor(now - approachStartedAt)};
+                return {BoopEvent::COMPLETED, speedFor(now - approachStartedAt), now - approachStartedAt};
             }
             if (proximity <= boopMinThreshold) {
                 state = State::IDLE;

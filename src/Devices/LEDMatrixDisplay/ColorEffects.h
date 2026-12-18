@@ -41,6 +41,14 @@ class ColorEffects {
      * @param b Reference to blue component (output)
      */
     void getColor(uint8_t mode, uint8_t lightness, int row, int col, uint8_t& r, uint8_t& g, uint8_t& b);
+    // Set while the eyes are drawn: the eye-only effects (dual spiral, dual circle) follow the eye wherever it moves.
+    void setDrawingEye(bool on) { drawingEye = on; }
+    // How far each eye has moved on screen, whole pixels: the eye-only effects' pattern moves with it.
+    void setEyeShift(int leftX, int rightX, int y) {
+        eyeShiftLeftX = leftX;
+        eyeShiftRightX = rightX;
+        eyeShiftY = y;
+    }
 
     /**
      * @brief Set gradient colors for Mode 0
@@ -203,12 +211,14 @@ class ColorEffects {
      */
     void hsvToRgb(float h, float s, float v, uint8_t& r, uint8_t& g, uint8_t& b);
 
-    /**
-     * @brief Helper: Check if a pixel is in the eye region
-     * @param row Row index (Y coordinate)
-     * @param col Column index (X coordinate)
-     * @return true if the pixel is within either eye region
-     */
-    bool isInEyeRegion(int row, int col) const;
+    bool drawingEye = false;
+    int eyeShiftLeftX = 0, eyeShiftRightX = 0, eyeShiftY = 0;
+    // Where an eye pixel's pattern comes from: moved back by the eye's shift, so the pattern rides on the eye.
+    void eyeLookup(int& row, int& col) const {
+        col -= col < panelResX ? eyeShiftLeftX : eyeShiftRightX;
+        row -= eyeShiftY;
+        col = col < 0 ? 0 : col >= screenWidth ? screenWidth - 1 : col;
+        row = row < 0 ? 0 : row >= screenHeight ? screenHeight - 1 : row;
+    }
 };
 

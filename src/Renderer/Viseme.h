@@ -5,7 +5,7 @@
 #include "VisemeCore.h"
 #include "AudioWindow.h"
 #include "Devices/Microphone/I2SMicrophone.h"
-#include "Bitmaps/Bitmaps.h"
+#include "Vectors/Vectors.h"
 #include <freertos/semphr.h>
 
 class Viseme {
@@ -19,7 +19,7 @@ public:
     bool initMic();
     void taskFailed();
     Pose renderViseme(bool talking);
-    // Use this rather than mouthAHClip etc. directly: bitmap headers are per-file (static), so the frames
+    // Use this rather than mouthAHClip etc. directly: clip headers are per-file (static), so the key poses
     // would be compiled into every .cpp that names them.
     static const Clip& clip(uint8_t shape);
     struct Snapshot { LipSync::Settings settings; LipSync::Status status; };

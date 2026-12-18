@@ -89,6 +89,14 @@ void KMMXController::readSensorTask(void* parameter) {
 
             // Get fused orientation angles
             ctrl->accelerometer.getFusedOrientation(data.pitch, data.roll);
+            if (std::isfinite(data.pitch) && std::isfinite(data.roll)) {
+                if (ctrl->recenterRequested.exchange(false)) {
+                    ctrl->pitchZero = data.pitch;
+                    ctrl->rollZero = data.roll;
+                }
+                data.pitch -= ctrl->pitchZero;
+                data.roll -= ctrl->rollZero;
+            }
         }
         Orientation::Snapshot orientation;
         if (ctrl->accelerometerInitialized && std::isfinite(data.pitch) &&
@@ -132,6 +140,10 @@ void KMMXController::acceptSensor(const SensorData& sample) {
         checkIdleAndSleep(this, millis());
         checkMotionFeatures(this);
     }
+}
+
+void KMMXController::recenterOrientation() {
+    recenterRequested.store(true);
 }
 
 Orientation::Snapshot KMMXController::getOrientation() {

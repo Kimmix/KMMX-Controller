@@ -1,5 +1,4 @@
 #include "ColorEffects.h"
-#include "Bitmaps/Bitmaps.h"
 #include <math.h>
 
 ColorEffects::ColorEffects(uint8_t width, uint8_t height)
@@ -226,7 +225,7 @@ void ColorEffects::modeDualSpiral(uint8_t lightness, int row, int col, uint8_t& 
     const float intensity = (lightness / 255.0f);
 
     // Check if pixel is in eye region - if not, use solid color (gradient bottom color)
-    if (!isInEyeRegion(row, col)) {
+    if (!drawingEye) {
         r = (uint8_t)(gradientBottomR * intensity);
         g = (uint8_t)(gradientBottomG * intensity);
         b = (uint8_t)(gradientBottomB * intensity);
@@ -234,6 +233,7 @@ void ColorEffects::modeDualSpiral(uint8_t lightness, int row, int col, uint8_t& 
     }
 
     // Pixel is in eye region - apply the spiral effect
+    eyeLookup(row, col);
     // Angle and distance from the nearest eye center (precomputed tables)
     const float angle = angleAt(row, col);
     const float distance = distanceAt(row, col);
@@ -283,7 +283,7 @@ void ColorEffects::modeDualCircle(uint8_t lightness, int row, int col, uint8_t& 
     const float intensity = (lightness / 255.0f);
 
     // Check if pixel is in eye region - if not, use solid color (gradient bottom color)
-    if (!isInEyeRegion(row, col)) {
+    if (!drawingEye) {
         r = (uint8_t)(gradientBottomR * intensity);
         g = (uint8_t)(gradientBottomG * intensity);
         b = (uint8_t)(gradientBottomB * intensity);
@@ -291,6 +291,7 @@ void ColorEffects::modeDualCircle(uint8_t lightness, int row, int col, uint8_t& 
     }
 
     // Pixel is in eye region - apply the circle effect
+    eyeLookup(row, col);
     // Distance from the nearest eye center (precomputed table)
     const float distance = distanceAt(row, col);
 
@@ -354,26 +355,5 @@ void ColorEffects::hsvToRgb(float h, float s, float v, uint8_t& r, uint8_t& g, u
     r = (uint8_t)(rf * 255.0f);
     g = (uint8_t)(gf * 255.0f);
     b = (uint8_t)(bf * 255.0f);
-}
-
-bool ColorEffects::isInEyeRegion(int row, int col) const {
-    // Check if row is within eye height range
-    if (row < eyeOffsetY || row >= (eyeOffsetY + eyeHeight)) {
-        return false;
-    }
-
-    // Check left eye region
-    if (col >= eyeOffsetX && col < (eyeOffsetX + eyeWidth)) {
-        return true;
-    }
-
-    // Check right eye region (mirrored on the right side)
-    // Right eye starts at: screenWidth - eyeOffsetX - eyeWidth
-    const int rightEyeOffsetX = screenWidth - eyeOffsetX - eyeWidth;
-    if (col >= rightEyeOffsetX && col < (rightEyeOffsetX + eyeWidth)) {
-        return true;
-    }
-
-    return false;
 }
 

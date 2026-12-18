@@ -16,6 +16,10 @@ void KMMXController::setSlotMachineEnabled(int enabled) {
     slotMachine.setEnabled(enabled == 1);
 }
 
+void KMMXController::spinSlotMachine() {
+    slotMachine.requestSpin();
+}
+
 int KMMXController::getSlotMachineEnabled() const {
     return slotMachine.isEnabled();
 }

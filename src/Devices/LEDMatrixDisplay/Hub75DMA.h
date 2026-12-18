@@ -4,6 +4,20 @@
 #include "config.h"
 #include "Bitmaps/Bitmaps.h"
 #include "ColorEffects.h"
+#include "Renderer/Clip.h"
+#include "Renderer/VectorRasterizer.h"
+
+// A face feature as last drawn: its pixels (box.width * box.height) and where they sit on the left panel (the
+// right one mirrors it).
+struct DrawnFeature {
+    const uint8_t* bitmap = nullptr;
+    RasterBox box;
+};
+
+// How far each eye has moved on screen from where its art rests, in pixels (+ = right, down); 0 for a bitmap eye.
+struct EyeShift {
+    float leftX = 0, rightX = 0, y = 0;
+};
 
 class Hub75DMA {
    private:
@@ -17,9 +31,61 @@ class Hub75DMA {
     ColorEffects colorEffects = ColorEffects(panelResX, panelResY);
     uint8_t colorMode = 0;  // 0 = default gradient, 1 = spiral/vortex, etc.
 
-    // Last rendered bitmaps for OLED mirroring
-    const uint8_t* lastEyeBitmap = nullptr;
-    const uint8_t* lastMouthBitmap = nullptr;
+    // Last drawn features, for the OLED mirror and the nose (which follows the mouth)
+    DrawnFeature lastEye, lastMouth, lastNose;
+    EyeShift lastEyeShift;
+    FacePose lastMouthPose;
+
+    // Vector poses are rasterized here. Each feature alternates between two buffers and publishes the one it
+    // just finished as its last bitmap, for the OLED mirror (other core). The render task writes into that buffer
+    // again two frames later, sooner than a slow OLED redraw ends, so the preview may show a torn pose: harmless.
+    // A pose is placed on the left panel (its feature's offset added) and rasterized only within the box around its
+    // shape, so it can move anywhere on the panel; the buffers hold the largest box, the whole panel.
+    struct VectorTarget {
+        uint8_t* buffers[2];
+        uint8_t back = 0;
+        bool valid = false;
+        FacePose drawn;  // pose held by the published buffer
+        RasterBox box;   // where the published buffer sits
+    };
+    static constexpr int canvasBytes = panelResX * panelResY;
+    static_assert(panelResX <= VectorRasterizer::maxWidth && panelResY <= VectorRasterizer::maxHeight, "panel over the rasterizer's canvas");
+    VectorRasterizer rasterizer;
+    uint8_t eyeBuffers[2][canvasBytes];
+    uint8_t rightEyeBuffers[2][canvasBytes];
+    uint8_t mouthBuffers[2][canvasBytes];
+    uint8_t noseBuffers[2][canvasBytes];
+    uint8_t rightMouthBuffers[2][canvasBytes];
+    uint8_t rightNoseBuffers[2][canvasBytes];
+    uint8_t seamBuffer[2 * canvasBytes];  // a mouth or nose with both halves joined, at most the whole screen
+    VectorTarget eyeTarget = {{eyeBuffers[0], eyeBuffers[1]}};
+    // The right eye is the left one mirrored, rasterized on its own whenever the eye has a sideways shift or a turn
+    // (dx, rotate), since both must move the same way on screen while the mirror would move them apart. The face's
+    // drift (faceDrift) keeps dx off zero, so in practice that is every frame: two eye rasters per frame.
+    VectorTarget rightEyeTarget = {{rightEyeBuffers[0], rightEyeBuffers[1]}};
+    VectorTarget mouthTarget = {{mouthBuffers[0], mouthBuffers[1]}};
+    VectorTarget noseTarget = {{noseBuffers[0], noseBuffers[1]}};
+    // The mouth and nose meet their mirror at the seam. Moved sideways or turned (dx, rotate), the mirror would move
+    // the other way, so the right half gets its own raster too and the two are joined (seamBuffer).
+    VectorTarget rightMouthTarget = {{rightMouthBuffers[0], rightMouthBuffers[1]}};
+    VectorTarget rightNoseTarget = {{rightNoseBuffers[0], rightNoseBuffers[1]}};
+
+    // Rasterizes a vector pose placed on the panel (or reuses the published buffer if the pose hasn't changed);
+    // null on failure. `box`: where it sits, empty if it is wholly off the panel.
+    const uint8_t* rasterize(const FacePose& placed, VectorTarget& target, RasterBox& box, int canvasWidth = panelResX);
+    const uint8_t* rasterizeWide(const FacePose& placed, VectorTarget& target, RasterBox& box) { return rasterize(placed, target, box, 2 * panelResX); }
+    // Places a feature's pose on the panel at its offset and draws it on both sides; what was drawn, or nothing.
+    DrawnFeature drawFeature(const FacePose& frame, VectorTarget& target, int offsetX, int offsetY);
+    // The same for a feature whose halves meet at the seam (mouth, nose), each half from its own pose (dx and rotate
+    // the same way on screen). Returns the left half as drawn.
+    DrawnFeature drawSeamFeature(const FacePose& left, const FacePose& right, VectorTarget& target, VectorTarget& rightTarget,
+                                 int offsetX, int offsetY);
+
+#ifndef NDEBUG
+    // Rasterizer timing, printed every few seconds in debug builds.
+    uint32_t rasterMicros = 0, rasterMaxMicros = 0, rasterCount = 0;
+    unsigned long rasterReportAt = 0;
+#endif
 
     // Glitch effect state tracking
     struct GlitchState {
@@ -271,31 +337,17 @@ class Hub75DMA {
      */
     void updateGlitch();
 
-    /**
-     * @brief Checks if glitch effect is currently active.
-     * @return true if glitch is active, false otherwise
-     */
-    bool isGlitchActive() const;
-
     // Drawing functions for various bitmaps
     /**
-     * @brief Draws a bitmap fullscreen.
-     * @param bitmap Bitmap array
-     */
-    void drawFullscreen(const uint8_t* bitmap);
-
-    /**
-     * @brief Draws an eye frame (a bitmap, or two neighbouring frames blended).
+     * @brief Draws an eye frame: a clip pose (rasterized), or a bitmap.
      * @param frame Frame to draw; a bitmap pointer converts implicitly
      */
-    void drawEye(const AnimFrame& frame);
-
-    /**
-     * @brief Draws left and right eye bitmaps.
-     * @param bitmapL Left eye bitmap array
-     * @param bitmapR Right eye bitmap array
-     */
-    void drawEye(const uint8_t* bitmapL, const uint8_t* bitmapR);
+    void drawEye(const FacePose& frame) { drawEyes(frame, frame); }
+    // Draws each eye from its own pose (a wink), both in the left eye's coordinates: dx moves an eye the same way on
+    // screen for either side. A bitmap left pose draws the bitmap on both sides.
+    void drawEyes(const FacePose& left, const FacePose& right);
+    // How far the eyes last drawn have moved, for effects that follow them (tears, blush).
+    const EyeShift& getEyeShift() const { return lastEyeShift; }
 
     /**
      * @brief Draws an eye pupil bitmap at specified coordinates.
@@ -306,60 +358,42 @@ class Hub75DMA {
     void drawEyePupil(const uint8_t* bitmap, int x, int y);
 
     /**
-     * @brief Draws a nose bitmap.
-     * @param bitmap Bitmap array
+     * @brief Draws a nose clip pose (rasterized), each half from its own pose; bitmaps are ignored.
      */
-    void drawNose(const uint8_t* bitmap);
+    void drawNose(const FacePose& left, const FacePose& right);
 
     /**
-     * @brief Draws a mouth frame (a bitmap, or two neighbouring frames blended).
-     * @param frame Frame to draw; a bitmap pointer converts implicitly
+     * @brief Draws a mouth clip pose (rasterized), each half from its own pose (dx and rotate the same way on
+     * screen); bitmaps are ignored (there are no mouth bitmaps).
      */
-    void drawMouth(const AnimFrame& frame);
+    void drawMouth(const FacePose& left, const FacePose& right);
+
+    // The last drawn eye, mouth and nose (no bitmap before the first). Read from the other core by the OLED mirror:
+    // a copy may pair a bitmap with the box of the frame before. Harmless: every buffer holds the largest box.
+    const DrawnFeature& getLastEye() const { return lastEye; }
+    const DrawnFeature& getLastMouth() const { return lastMouth; }
+    const DrawnFeature& getLastNose() const { return lastNose; }
+    // The last mouth clip pose drawn (which expression, how far in); no shape before the first.
+    const FacePose& getLastMouthPose() const { return lastMouthPose; }
 
     /**
-     * @brief Gets the last drawn eye bitmap pointer.
-     * @return Pointer to the last eye bitmap, or nullptr if none drawn yet
+     * @brief Rasterizes a pose into a caller's buffer, outside the drawing (no cache, nothing drawn).
      */
-    const uint8_t* getLastEyeBitmap() const { return lastEyeBitmap; }
+    bool renderOffscreen(const FacePose& pose, uint8_t* out, int width, int height) { return rasterizer.render(pose, out, width, height); }
 
     /**
-     * @brief Gets the last drawn mouth bitmap pointer.
-     * @return Pointer to the last mouth bitmap, or nullptr if none drawn yet
-     */
-    const uint8_t* getLastMouthBitmap() const { return lastMouthBitmap; }
-
-    /**
-     * @brief Draws a bitmap at specified coordinates.
+     * @brief Draws a bitmap at specified coordinates, mirrored onto the second panel.
      * @param bitmap Bitmap array
      * @param imageWidth Width of the bitmap
      * @param imageHeight Height of the bitmap
      * @param offsetX X offset
      * @param offsetY Y offset
+     * @param sides leftSide, rightSide (mirrored) or both
      */
-    void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY);
+    static constexpr uint8_t leftSide = 1, rightSide = 2;
+    void drawBitmap(const uint8_t* bitmap, int imageWidth, int imageHeight, int offsetX, int offsetY,
+                    uint8_t sides = leftSide | rightSide);
 
-    /**
-     * @brief Draws a frame at specified coordinates, mirrored onto the second panel.
-     * When the frame holds two bitmaps they are blended per pixel by frame.mix.
-     * @param frame Frame to draw
-     * @param imageWidth Width of the bitmap
-     * @param imageHeight Height of the bitmap
-     * @param offsetX X offset
-     * @param offsetY Y offset
-     */
-    void drawBitmap(const AnimFrame& frame, int imageWidth, int imageHeight, int offsetX, int offsetY);
-
-    /**
-     * @brief Draws left and right bitmaps at specified coordinates.
-     * @param bitmapL Left bitmap array
-     * @param bitmapR Right bitmap array
-     * @param imageWidth Width of the bitmaps
-     * @param imageHeight Height of the bitmaps
-     * @param offsetX X offset
-     * @param offsetY Y offset
-     */
-    void drawBitmap(const uint8_t* bitmapL, const uint8_t* bitmapR, int imageWidth, int imageHeight, int offsetX, int offsetY);
 
     /**
      * @brief Draws a bitmap with specified color at specified coordinates.

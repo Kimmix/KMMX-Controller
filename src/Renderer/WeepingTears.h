@@ -9,7 +9,6 @@ class WeepingTears {
     void renderTears();
     void reset();
     void resetAll();
-    void setIntensity(float intensity);  // 0.0 = light crying, 1.0 = heavy sobbing
 
    private:
     Hub75DMA* display;

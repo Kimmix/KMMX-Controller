@@ -10,6 +10,7 @@
 
 #include "FacialStates/EyeState/EyeState.h"
 #include "FacialStates/MouthState/MouthState.h"
+#include "FacialStates/NoseState/NoseState.h"
 #include "FacialStates/FXState/FXState.h"
 
 #include "Renderer/Boop.h"
@@ -53,6 +54,9 @@ class KMMXController {
     void reboot();
     void setSlotMachineEnabled(int enabled);
     int getSlotMachineEnabled() const;
+    void spinSlotMachine();
+    // The current head pose becomes level: pitch and roll are reported relative to it until the next recenter or reboot.
+    void recenterOrientation();
 
     // Motion Detection & Glitch Control (BLE)
     void triggerGlitch(int intensity);                         // Manually trigger glitch effect with intensity 0-100
@@ -62,6 +66,12 @@ class KMMXController {
     uint8_t getTapSensitivity();                                // Get current tap sensitivity as 0-100
     void setGlitchIntensity(uint8_t intensity);                 // Set glitch intensity 0-100 (affects min/max range)
     uint8_t getGlitchIntensity();                               // Get current glitch intensity as 0-100
+
+    // Eye, mouth and nose size in percent (50-200, 100 = as drawn), kept in NVS across restarts
+    static constexpr size_t FaceSizesSize = 3;
+    bool setFaceSizes(const uint8_t* bytes, size_t size, bool save = true);  // false: rejected, nothing changed
+    void getFaceSizes(uint8_t* bytes) const;
+    void loadFaceSizes();
 
     // FPS counter access
     float getFPS() const;
@@ -88,6 +98,8 @@ class KMMXController {
     SensorData currentSensor;  // latest sample, written/read on the render task only
     portMUX_TYPE orientationMux = portMUX_INITIALIZER_UNLOCKED;
     Orientation::Snapshot orientation = {Orientation::Unavailable};
+    std::atomic<bool> recenterRequested{false};
+    float pitchZero = 0, rollZero = 0;  // sensor task only
     TaskHandle_t sensorTaskHandle;
     TaskHandle_t renderTaskHandle = nullptr;
     using ControlHandler = void (KMMXController::*)(int);
@@ -102,8 +114,11 @@ class KMMXController {
     bool queueControl(ControlHandler handler, int value);
     void acceptSensor(const SensorData& sample);
     // Renderer states
-    EyeState eyeState = EyeState(&display);
-    MouthState mouthState = MouthState(&display);
+    IdleRhythm idleRhythm;  // keeps the idle face in step: one breath, and its looks, blinks and hints
+    FaceMotion faceMotion = FaceMotion(14, eyeHeight);  // the face's shared move; eye pivot: the eye's bottom middle
+    EyeState eyeState = EyeState(&display, &idleRhythm, &faceMotion);
+    MouthState mouthState = MouthState(&display, &idleRhythm, &faceMotion);
+    NoseState noseState = NoseState(&display, &faceMotion);
     FXState fxState = FXState(&display);
     Boop boop;
     SlotMachine slotMachine = SlotMachine(&display);

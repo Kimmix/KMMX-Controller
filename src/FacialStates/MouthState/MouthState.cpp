@@ -5,6 +5,7 @@ namespace {
 
 // ---- Motions: how each expression enters and loops ----
 constexpr Motion smooth  = {250, 900, 0, 0, Curve::Smooth};
+constexpr Motion pop     = {300, 900, 0, 0, Curve::Smooth, Curve::Overshoot};
 constexpr Motion boop    = {250, 900 * boopLoopDurationPercent / 100, 0, 0, Curve::Smooth};
 constexpr Motion breathe = {250, 1500, 300, 400, Curve::Breathe};
 constexpr Motion wah     = {800, 800, 200, 200, Curve::Smooth};
@@ -21,11 +22,11 @@ const Expression expressions[] = {
     {MouthStateEnum::BOOP,     &Viseme::clip(Viseme::OH), &boop},
     {MouthStateEnum::WAH,      &mouthWahClip,      &wah},
     {MouthStateEnum::EH,       &mouthEhClip,       &hold},
-    {MouthStateEnum::POUT,     &mouthPoutClip,     &smooth},
+    {MouthStateEnum::POUT,     &mouthPoutClip,     &pop},
     {MouthStateEnum::DROOLING, &mouthDroolingClip, &breathe},
     {MouthStateEnum::ANGRY,    &mouthAngryClip,    &smooth},
     {MouthStateEnum::LOWER,    &mouthLowerClip,    &smooth},
-    {MouthStateEnum::SHOCK,    &mouthShockClip,    &smooth},
+    {MouthStateEnum::SHOCK,    &mouthShockClip,    &pop},
     {MouthStateEnum::SMALL,    &mouthSmallClip,    &smooth},
     {MouthStateEnum::WORRY,    &mouthWorryClip,    &smooth},
 };
@@ -37,15 +38,19 @@ const Expression* findExpression(MouthStateEnum state) {
     return nullptr;
 }
 
-// ---- Idle breathing ----
-struct Breath {
-    uint16_t inhaleMs;
-    uint16_t pauseEndMs;    // hold at the top
-    uint16_t pauseStartMs;  // hold at rest
+// ---- Idle: the mouth's half of each whole-face hint (IdleRhythm), in IdleLook order from Smile ----
+struct Hint {
+    const Clip* clip;
+    float position;  // share of the clip's timeline
 };
-constexpr Breath normalBreath = {1500, 300, 400};
-constexpr Breath slowBreath = {3500, 1600, 2200};
-constexpr float shallowBreath = 51.0f / 59;  // normal breaths reach this far along the idle clip; sighs go to the end
+const Hint hints[] = {
+    {&mouthWahClip, 0.3f},     // Smile
+    {&mouthWahClip, 0.6f},     // Giggle
+    {&mouthEhClip, 0.5f},      // Unimpressed
+    {&mouthWorryClip, 0.35f},  // Sad
+};
+static_assert(sizeof(hints) / sizeof(hints[0]) == size_t(IdleLook::Sad) - size_t(IdleLook::Smile) + 1, "a hint per look");
+constexpr uint16_t hintInMs = 300, hintOutMs = 250;
 
 // ---- Angry boop: snarl open on AH, then settle a little ----
 constexpr float angryBoopPeak = 19.0f / 59;
@@ -53,29 +58,42 @@ constexpr float angryBoopHold = 12.0f / 59;
 constexpr uint16_t angryBoopOpenMs = 250;
 constexpr uint16_t angryBoopSettleMs = 120;
 
+// ---- Lip sync: a new mouth shape fades in over this long instead of jumping ----
+constexpr uint16_t visemeFadeMs = 70;
+
 bool inBoopRange(uint16_t proximity) {
     return proximity > boopMinThreshold && proximity < boopMaxThreshold;
 }
 
 }  // namespace
 
-MouthState::MouthState(Hub75DMA* display) : display(display) {}
+MouthState::MouthState(Hub75DMA* display, const IdleRhythm* rhythm, const FaceMotion* motion)
+    : display(display), rhythm(rhythm), motion(motion) {}
 
 void MouthState::startMic() {
     visemePose = 0;
     if (viseme.initMic()) startVisemeTask();
 }
 
-void MouthState::update() {
-    if (isReturning) {
-        display->drawMouth(player.update());
-        if (player.atNeutral()) {
-            isReturning = false;
-            applyState(pendingState, pendingPersistent, pendingDuration);
-        }
-        return;
+void MouthState::draw(FacePose pose) {
+    if (pose.shape && jelly.amount() != 0) {
+        // Stretch about the seam, where this half meets its mirror, so the two halves never pull apart
+        pose.pivotX = mouthWidth;
+        pose.pivotY = mouthHeight / 2.0f;
+        jelly.apply(pose);
     }
+    FacePose left, right;
+    placeOnHead(motion->head(), pose, pose, mouthOffsetX, mouthOffsetY, FaceMotionConfig::mouthDepth, left, right,
+                {motion->mouthSize, float(mouthWidth), mouthHeight / 2.0f});
+    display->drawMouth(left, right);
+}
 
+void MouthState::wobble(const WobbleStyle& style) {
+    jelly.kick(style, millis(), FaceMotionConfig::mouthWobbleDelayMs, FaceMotionConfig::mouthWobble);
+}
+
+void MouthState::update() {
+    jelly.update(millis());
     if (customResetDuration > 0 && millis() - stateStartTime >= customResetDuration) {
         customResetDuration = 0;
         setState(prevState, false, 0);
@@ -84,13 +102,13 @@ void MouthState::update() {
 
     switch (currentState) {
         case MouthStateEnum::IDLE:
-            breathe();
-            break;
+            idle();
+            return;
         case MouthStateEnum::BOOP:
             if (boopCompleted) {
                 player.hold(Viseme::clip(Viseme::OH), Viseme::clip(Viseme::OH).last());
             } else if (inBoopRange(sensorData.proximity)) {
-                display->drawMouth(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * Viseme::clip(Viseme::OH).last()));
+                draw(player.steer(ClipPlayer::proximityFraction(sensorData.proximity) * Viseme::clip(Viseme::OH).last()));
                 return;
             }
             break;
@@ -103,46 +121,27 @@ void MouthState::update() {
         default:
             break;
     }
-    display->drawMouth(player.update());
+    draw(player.update());
 }
 
 void MouthState::setState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs) {
-    if (isReturning) {
-        if (newState == currentState) {
-            // Cancelled: carry on with the current expression from wherever the exit got to
-            isReturning = false;
-            if (findExpression(currentState)) player.resume();
-        } else {
-            pendingState = newState;
-            pendingPersistent = isPersistent;
-            pendingDuration = durationMs;
-        }
-        return;
-    }
-
-    // Play back to neutral first, so the next state starts from the same face
-    if (newState != currentState && !player.atNeutral()) {
-        player.exit();
-        isReturning = true;
-        pendingState = newState;
-        pendingPersistent = isPersistent;
-        pendingDuration = durationMs;
-        return;
-    }
-
-    applyState(newState, isPersistent, durationMs);
+    applyState(newState, isPersistent, durationMs);  // the player crossfades from whatever is showing
 }
 
 void MouthState::applyState(MouthStateEnum newState, bool isPersistent, unsigned long durationMs) {
     if (newState != MouthStateEnum::BOOP) boopCompleted = false;
+    breathing = false;
+    hintLook = rhythm->look().id;  // a hint already showing is not joined late
 
     if (const Expression* expression = findExpression(newState)) {
         player.play(*expression->clip, *expression->motion);
     } else if (newState == MouthStateEnum::ANGRYBOOP) {
         angryBoopSettled = false;
         player.glide(Viseme::clip(Viseme::AH), angryBoopPeak * Viseme::clip(Viseme::AH).last(), angryBoopOpenMs);
+    } else if (newState == MouthStateEnum::IDLE) {
+        player.exit();  // back to neutral along the expression; breathing starts from there
     }
-    // IDLE starts its next breath and TALKING follows the mic from the next update
+    // TALKING follows the mic from the next update
 
     currentState = newState;
     stateStartTime = millis();
@@ -182,40 +181,26 @@ void MouthState::releaseBoop(unsigned long durationMs) {
     customResetDuration = durationMs;
 }
 
-void MouthState::setSlowAnimation(bool slow) {
-    slowIdleAnimation = slow;  // takes effect from the next breath
-}
+// ---------------- Idle ----------------
 
-// ---------------- Idle breathing ----------------
-
-void MouthState::breathe() {
-    if (player.moving()) return;
-    if (player.pose() > 0) {
-        // At the top: hold, then a slower exhale back to rest
-        player.glide(mouthDefaultClip, 0, exhaleMs, Curve::Breathe, pauseEndMs);
-    } else {
-        const Breath& base = slowIdleAnimation ? slowBreath : normalBreath;
-        startBreath(base.pauseStartMs);
+void MouthState::idle() {
+    // A whole-face hint: glide into the mouth's half of it, and back out when it ends
+    const IdleRhythm::Look& look = rhythm->look();
+    if (look.id != hintLook) {
+        hintLook = look.id;
+        if (look.look >= IdleLook::Smile) {
+            const Hint& hint = hints[uint8_t(look.look) - uint8_t(IdleLook::Smile)];
+            player.glide(*hint.clip, hint.position * hint.clip->last(), hintInMs);
+            breathing = false;
+        } else if (!breathing && player.currentClip() && player.pose() > 0) {
+            player.glide(*player.currentClip(), 0, hintOutMs);
+        }
     }
-}
 
-void MouthState::startBreath(uint16_t restMs) {
-    const Breath& base = slowIdleAnimation ? slowBreath : normalBreath;
-
-    // A sigh comes every 10-20 breaths and is followed by one shallow recovery breath
-    const bool recovery = idleSigh;
-    idleSigh = !recovery && --breathsUntilSigh == 0;
-    if (idleSigh) breathsUntilSigh = random(10, 21);
-
-    // depth: 0 = normal breath, 1 = deepest sigh. Deeper breaths are a little slower and pause longer.
-    const float depth = idleSigh ? 1.0f : recovery ? 0.0f : random(0, 9) / 8.0f;
-    const unsigned long inhaleMs = base.inhaleMs * (90 + depth * 20) / 100;
-    const float pauseScale = (75 + depth * 50) / 100;
-    exhaleMs = inhaleMs * 1.4f * (idleSigh ? 1.2f : 1.0f);  // a relaxed exhale is slower than the inhale
-    pauseEndMs = base.pauseEndMs * pauseScale * (idleSigh ? 2 : 1);
-
-    const float pose = (shallowBreath + (1 - shallowBreath) * depth) * mouthDefaultClip.last();
-    player.glide(mouthDefaultClip, pose, inhaleMs, Curve::Breathe, restMs * pauseScale);
+    // Breathing: once back at neutral (from an expression or a hint), join the breath when it is at rest
+    if (!breathing && player.atNeutral() && rhythm->breath() == 0 && look.look < IdleLook::Smile) breathing = true;
+    if (breathing) player.hold(mouthBreathClip, rhythm->breath() * mouthBreathClip.last());
+    draw(player.update());
 }
 
 // ---------------- Boop / lip sync ----------------
@@ -231,12 +216,12 @@ void MouthState::talk() {
     const uint16_t packed = visemePose;
     const uint8_t opening = packed & 0xFF;
     if (opening == 0) {
-        player.hold(mouthDefaultClip, 0);  // closed: the idle rest frame
+        player.hold(mouthBreathClip, 0, visemeFadeMs);  // closed: the idle rest frame
         return;
     }
-    // Openings 1..openingSteps walk the shape's strip from its first frame to its last
+    // Openings 1..openingSteps walk the shape's clip from its first frame to its last; a new shape fades in
     const Clip& clip = Viseme::clip(packed >> 8);
-    player.hold(clip, float(opening - 1) / (Viseme::openingSteps - 1) * clip.last());
+    player.hold(clip, float(opening - 1) / (Viseme::openingSteps - 1) * clip.last(), visemeFadeMs);
 }
 
 void MouthState::startVisemeTask() {

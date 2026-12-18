@@ -36,6 +36,8 @@
 #define BLE_VISEME_SCORES_UUID "b9725d05-7546-4e0b-9b91-486e25012a02"
 #define BLE_ORIENTATION_UUID "b9725d04-7546-4e0b-9b91-486e25012a02"
 #define BLE_DISPLAY_FPS_UUID "b9725d07-7546-4e0b-9b91-486e25012a02"
+// 3 bytes: eye, mouth, nose size in percent (50-200, 100 = as drawn); saved on the controller
+#define BLE_FACE_SIZES_UUID "b9725d08-7546-4e0b-9b91-486e25012a02"
 
 // LED Brightness Characteristics
 #define BLE_HORN_BRIGHTNESS_CHARACTERISTIC_UUID "a1b2c3d4-e5f6-4a5b-8c9d-0e1f2a3b4c5d"
@@ -44,8 +46,12 @@
 #define BLE_CHEEK_FADE_COLOR_CHARACTERISTIC_UUID "d4e5f6a7-b8c9-4d5e-9f0a-1b2c3d4e5f6a"
 
 // System Control Characteristics
+#define BLE_FIRMWARE_GIT_COMMIT_UUID "b9725d09-7546-4e0b-9b91-486e25012a02"
 #define BLE_REBOOT_CHARACTERISTIC_UUID "e5f6a7b8-c9d0-4e5f-a0b1-2c3d4e5f6a7b"
 #define BLE_SLOT_MACHINE_ENABLE_CHARACTERISTIC_UUID "a1a2a3a4-b1b2-4c1c-d1d2-e1e2e3e4e5f5"
+// Write-only commands, any non-zero byte: spin the slot machine (while it is on), and make the current head pose level
+#define BLE_SLOT_MACHINE_SPIN_UUID "b9725d0a-7546-4e0b-9b91-486e25012a02"
+#define BLE_ORIENTATION_RECENTER_UUID "b9725d0b-7546-4e0b-9b91-486e25012a02"
 
 // Motion Detection & Glitch Control Characteristics
 #define BLE_GLITCH_TRIGGER_CHARACTERISTIC_UUID "a1a2a3a4-b1b2-4c1c-d1d2-e1e2e3e4e5f1"

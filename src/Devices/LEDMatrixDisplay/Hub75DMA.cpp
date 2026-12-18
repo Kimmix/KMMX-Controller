@@ -235,7 +235,3 @@ void Hub75DMA::updateGlitch() {
         updateGlitchParams(cache, false);
     }
 }
-
-bool Hub75DMA::isGlitchActive() const {
-    return glitchState.active;
-}

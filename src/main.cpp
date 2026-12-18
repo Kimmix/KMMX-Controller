@@ -18,6 +18,7 @@ void setup() {
     bleManager = &BLEManager::getInstance(controllerInstance);
 
     controller->setupSensors();
+    controller->loadFaceSizes();
     bleManager->setup();
 }
 

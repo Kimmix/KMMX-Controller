@@ -6,7 +6,7 @@ void KMMXController::update() {
     const bool onRenderTask = renderTaskHandle && xTaskGetCurrentTaskHandle() == renderTaskHandle;
     // An OLED I2C flush can block up to ~44ms (full redraw; usually only a few changed tiles),
     // so it runs on the loop task (core 1), never the render task.
-    // It only reads render state (pointers/enums), so a stale value is the worst case.
+    // It only reads render state (pointers/enums, finished face buffers), so a stale or torn preview is the worst case.
     if (oledInitialized && !onRenderTask) updateOLED();
     if (renderTaskHandle && !onRenderTask) return;
     statusLED.update();
@@ -41,6 +41,7 @@ void KMMXController::renderTask(void* parameter) {
     // Initialize FPS counter with target rate
     ctrl->fpsCounter.setTargetFPS(refreshRate);
 
+    ctrl->idleRhythm.seed(esp_random());
     TickType_t lastWake = xTaskGetTickCount();
     while (true) {
         RenderCommand command;
@@ -61,8 +62,14 @@ void KMMXController::renderTask(void* parameter) {
         if (ctrl->slotMachine.isEnabled()) {
             ctrl->slotMachine.render();
         } else {
-            ctrl->display.drawNose(noseNew);
+            const EyeStateEnum eyes = ctrl->eyeState.getState();
+            ctrl->idleRhythm.update(millis(), ctrl->isSleeping, eyes == EyeStateEnum::IDLE || eyes == EyeStateEnum::BLINK);
+            // One move for the whole face, before any of it draws, so the eyes, nose and mouth move in step
+            ctrl->faceMotion.breathe(ctrl->idleRhythm.breath());
+            ctrl->faceMotion.update(ctrl->currentSensor, millis());
             ctrl->mouthState.update();
+            ctrl->noseState.setApproach(ctrl->eyeState.boopCloseness());
+            ctrl->noseState.update();  // after the mouth: it follows the mouth's top edge
             ctrl->eyeState.update();
             ctrl->fxState.update();
         }
