@@ -3,6 +3,7 @@
 #include <memory>
 #include <atomic>
 #include <freertos/queue.h>
+#include <freertos/semphr.h>
 
 #include "config.h"
 #include "Utils/Utils.h"
@@ -31,6 +32,7 @@
 #include "Devices/OLEDDisplay/SSD1306.h"
 #include "Types/SensorData.h"
 #include "Types/Orientation.h"
+#include "Network/GroupedRecords.h"
 
 class KMMXController {
    public:
@@ -44,13 +46,7 @@ class KMMXController {
     Hub75DMA& displayControl() { return display; }
     Orientation::Snapshot getOrientation();
     int getHornBrightness();
-    void setHornBrightness(int i);
-    int getCheekBrightness();
-    void setCheekBrightness(int i);
-    void setCheekBackgroundColor(uint8_t r, uint8_t g, uint8_t b);
-    void setCheekFadeColor(uint8_t r, uint8_t g, uint8_t b);
-    uint32_t getCheekBackgroundColor();
-    uint32_t getCheekFadeColor();
+    void setHornBrightness(int i);  // render task only (Lighting applies it there)
     void reboot();
     void setSlotMachineEnabled(int enabled);
     int getSlotMachineEnabled() const;
@@ -72,6 +68,15 @@ class KMMXController {
     bool setFaceSizes(const uint8_t* bytes, size_t size, bool save = true);  // false: rejected, nothing changed
     void getFaceSizes(uint8_t* bytes) const;
     void loadFaceSizes();
+
+    // Grouped BLE records, already validated. Every field lands at the same frame boundary, and the call returns once
+    // the render task has applied them, so a read right after returns the new values. One calling task at a time.
+    static constexpr uint8_t EyeStateCount = 14, MouthStateCount = 10;  // BLE eye/mouth values 0..count-1
+    void setDisplayEffect(const GroupedRecords::DisplayEffect& effect);
+    GroupedRecords::DisplayEffect getDisplayEffect();
+    void setLighting(const GroupedRecords::Lighting& lighting);
+    GroupedRecords::Lighting getLighting();
+    void setFaceState(const GroupedRecords::FaceState& face);
 
     // FPS counter access
     float getFPS() const;
@@ -103,7 +108,12 @@ class KMMXController {
     TaskHandle_t sensorTaskHandle;
     TaskHandle_t renderTaskHandle = nullptr;
     using ControlHandler = void (KMMXController::*)(int);
-    struct RenderCommand { ControlHandler handler; int value; SensorData sample; };
+    using RecordHandler = void (KMMXController::*)(const uint8_t*);
+    // record set: a grouped record (its struct's bytes) applied whole; ticket tells its sender it was applied
+    struct RenderCommand {
+        ControlHandler handler; int value; SensorData sample;
+        RecordHandler record; uint8_t bytes[GroupedRecords::MaxSize]; uint32_t ticket;
+    };
     static constexpr unsigned commandCapacity = 16;
     StaticQueue_t commandQueueStorage;
     uint8_t commandStorage[commandCapacity * sizeof(RenderCommand)];
@@ -112,6 +122,14 @@ class KMMXController {
     mutable portMUX_TYPE sensorMux = portMUX_INITIALIZER_UNLOCKED;
     SensorData sensorSnapshot;
     bool queueControl(ControlHandler handler, int value);
+    StaticSemaphore_t recordAppliedStorage;
+    SemaphoreHandle_t recordApplied = nullptr;  // given by the render task after each record
+    uint32_t recordTicket = 0;                   // sender side only
+    std::atomic<uint32_t> recordsApplied{0};     // ticket of the last record the render task applied
+    template<typename Record> void queueRecord(RecordHandler handler, const Record& record);
+    void applyDisplayEffect(const uint8_t* bytes);
+    void applyLighting(const uint8_t* bytes);
+    void applyFaceState(const uint8_t* bytes);
     void acceptSensor(const SensorData& sample);
     // Renderer states
     IdleRhythm idleRhythm;  // keeps the idle face in step: one breath, and its looks, blinks and hints

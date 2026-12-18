@@ -123,7 +123,7 @@ Where to configure things:
   generates them from the VectorCraft pose sheet is private and not included.
 
 Host-side tests (no board needed) cover boop, fan PWM, viseme scoring, the startup queue, the vector rasterizer, clip
-playback and crossfades, and face motion.
+playback and crossfades, face motion, and the grouped BLE records.
 Pass a host g++:
 
 ```bash

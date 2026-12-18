@@ -68,6 +68,15 @@ void MPU6050::update() {
     gyroEvent.gyro.y -= gyroOffsetY;
     gyroEvent.gyro.z -= gyroOffsetZ;
 
+    // Rotate the HUD's X/Z plane 90 degrees counterclockwise. Y stays vertical.
+    auto rotateXZ = [](sensors_vec_t& v) {
+        const float x = v.x;
+        v.x = -v.z;
+        v.z = x;
+    };
+    rotateXZ(accelEvent.acceleration);
+    rotateXZ(gyroEvent.gyro);
+
     // Calculate delta time for sensor fusion
     unsigned long currentTime = millis();
     float dt = (currentTime - lastUpdateTime) / 1000.0f;  // Convert to seconds

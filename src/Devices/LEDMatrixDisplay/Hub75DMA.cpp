@@ -52,7 +52,7 @@ void Hub75DMA::setBrightnessValue(uint8_t value) {
 
 void Hub75DMA::setColorMode(uint8_t mode) {
     // Valid modes: 0 = gradient (customizable), 1 = spiral, 2 = plasma, 3 = radial pulse, 4 = dual spiral, 5 = dual circle
-    if (mode <= 5) {
+    if (mode < ColorModeCount) {
         colorMode = mode;
     }
 }

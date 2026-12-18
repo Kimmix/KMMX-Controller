@@ -41,6 +41,7 @@ void KMMXController::setupSensors() {
     // Priority 1 - lower priority since it has the whole core to itself
     if (display.isReady()) {
         commandQueue = xQueueCreateStatic(commandCapacity, sizeof(RenderCommand), commandStorage, &commandQueueStorage);
+        recordApplied = xSemaphoreCreateBinaryStatic(&recordAppliedStorage);
         if (xTaskCreatePinnedToCore(renderTask, "RenderTask", 8192, this, 1, &renderTaskHandle, 0) != pdPASS)
             Serial.println("Render task creation failed");
     }
