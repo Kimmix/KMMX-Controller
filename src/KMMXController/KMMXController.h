@@ -54,6 +54,9 @@ class KMMXController {
     void reboot();
     void setSlotMachineEnabled(int enabled);
     int getSlotMachineEnabled() const;
+    void spinSlotMachine();
+    // The current head pose becomes level: pitch and roll are reported relative to it until the next recenter or reboot.
+    void recenterOrientation();
 
     // Motion Detection & Glitch Control (BLE)
     void triggerGlitch(int intensity);                         // Manually trigger glitch effect with intensity 0-100
@@ -95,6 +98,8 @@ class KMMXController {
     SensorData currentSensor;  // latest sample, written/read on the render task only
     portMUX_TYPE orientationMux = portMUX_INITIALIZER_UNLOCKED;
     Orientation::Snapshot orientation = {Orientation::Unavailable};
+    std::atomic<bool> recenterRequested{false};
+    float pitchZero = 0, rollZero = 0;  // sensor task only
     TaskHandle_t sensorTaskHandle;
     TaskHandle_t renderTaskHandle = nullptr;
     using ControlHandler = void (KMMXController::*)(int);

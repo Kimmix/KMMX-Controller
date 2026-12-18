@@ -66,6 +66,8 @@ static void setDisplayEffectDirection(KMMXController& controller, uint8_t value)
 static void rebootController(KMMXController& controller, uint8_t) { controller.reboot(); }
 static void setSlotMachineEnabled(KMMXController& controller, uint8_t value) { controller.setSlotMachineEnabled(value); }
 static void triggerGlitch(KMMXController& controller, uint8_t value) { controller.triggerGlitch(value); }
+static void spinSlotMachine(KMMXController& controller, uint8_t) { controller.spinSlotMachine(); }
+static void recenterOrientation(KMMXController& controller, uint8_t) { controller.recenterOrientation(); }
 static void setMotionFlags(KMMXController& controller, uint8_t value) { controller.setMotionEnableFlags(value); }
 static void setTapSensitivity(KMMXController& controller, uint8_t value) { controller.setTapSensitivity(value); }
 static void setGlitchIntensity(KMMXController& controller, uint8_t value) { controller.setGlitchIntensity(value); }
@@ -318,6 +320,11 @@ void BLEManager::setup() {
     auto* glitchTriggerCharacteristic = pService->createCharacteristic(
         BLE_GLITCH_TRIGGER_CHARACTERISTIC_UUID,
         BLE_WRITE);
+
+    pService->createCharacteristic(BLE_SLOT_MACHINE_SPIN_UUID, BLE_WRITE)
+        ->setCallbacks(new ByteWriteCallbacks(F("[BLE] Slot Machine spin: "), spinSlotMachine, nullptr, validNonZero));
+    pService->createCharacteristic(BLE_ORIENTATION_RECENTER_UUID, BLE_WRITE)
+        ->setCallbacks(new ByteWriteCallbacks(F("[BLE] Recenter: "), recenterOrientation, nullptr, validNonZero));
 
     auto* motionEnableFlagsCharacteristic = pService->createCharacteristic(
         BLE_MOTION_ENABLE_FLAGS_CHARACTERISTIC_UUID,

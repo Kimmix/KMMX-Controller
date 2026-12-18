@@ -14,6 +14,8 @@ class SlotMachine {
     explicit SlotMachine(Hub75DMA* display);
 
     void setEnabled(bool value);
+    // Start a spin as a boop does (BLE); ignored while off or already spinning.
+    void requestSpin();
     bool isEnabled() const;
     Outcome getOutcome() const;
     State getState() const;
