@@ -93,7 +93,7 @@ void KMMXController::updateSlotMachineHorn() {
     const bool active = slotMachine.isEnabled();
 
     if (active != slotHornWasEnabled) {
-        if (active) slotHornBrightness = hornLED.getBrightness();
+        if (active) slotHornBrightness = hornLED.getTargetBrightness();  // the setting, even mid-fade
         else hornLED.setBrightness(slotHornBrightness, hornFadeSpeed);
         slotHornOutcome = SlotMachine::Outcome::NONE;
         slotHornStoppedReels = 0;

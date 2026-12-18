@@ -46,7 +46,12 @@ void KMMXController::renderTask(void* parameter) {
     while (true) {
         RenderCommand command;
         for (unsigned count = 0; count < commandCapacity && xQueueReceive(ctrl->commandQueue, &command, 0) == pdTRUE; ++count) {
-            if (command.handler) (ctrl->*command.handler)(command.value);
+            if (command.record) {
+                // A grouped record changes all its fields here, between frames, so no frame mixes old and new
+                (ctrl->*command.record)(command.bytes);
+                ctrl->recordsApplied.store(command.ticket);
+                xSemaphoreGive(ctrl->recordApplied);
+            } else if (command.handler) (ctrl->*command.handler)(command.value);
             else ctrl->acceptSensor(command.sample);
         }
         ctrl->update();

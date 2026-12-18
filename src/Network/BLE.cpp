@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include "config.h"
 #include "BLE_UUIDs.h"
+#include "GroupedRecords.h"
 #include "firmware_git.h"
 
 BLEManager* BLEManager::instance = nullptr;
@@ -53,16 +54,7 @@ static bool validAnyByte(uint8_t) { return true; }
 static bool validBoolean(uint8_t value) { return value <= 1; }
 static bool validNonZero(uint8_t value) { return value != 0; }
 
-static void setDisplayBrightness(KMMXController& controller, uint8_t value) { controller.displayControl().setBrightnessValue(value); }
-static void setEyeState(KMMXController& controller, uint8_t value) { controller.setEye(value); }
-static void setMouthState(KMMXController& controller, uint8_t value) { controller.setMouth(value); }
 static void setVisemeState(KMMXController& controller, uint8_t value) { controller.setViseme(value); }
-static void setHornBrightness(KMMXController& controller, uint8_t value) { controller.setHornBrightness(value); }
-static void setCheekBrightness(KMMXController& controller, uint8_t value) { controller.setCheekBrightness(value); }
-static void setDisplayColorMode(KMMXController& controller, uint8_t value) { controller.displayControl().setColorMode(value); }
-static void setDisplayEffectThickness(KMMXController& controller, uint8_t value) { controller.displayControl().setEffectThickness(value); }
-static void setDisplayEffectSpeed(KMMXController& controller, uint8_t value) { controller.displayControl().setEffectSpeed(value); }
-static void setDisplayEffectDirection(KMMXController& controller, uint8_t value) { controller.displayControl().setEffectDirectionInverted(value); }
 static void rebootController(KMMXController& controller, uint8_t) { controller.reboot(); }
 static void setSlotMachineEnabled(KMMXController& controller, uint8_t value) { controller.setSlotMachineEnabled(value); }
 static void triggerGlitch(KMMXController& controller, uint8_t value) { controller.triggerGlitch(value); }
@@ -106,56 +98,6 @@ class ByteWriteCallbacks : public NimBLECharacteristicCallbacks {
     ByteGetter getter;
     ByteValidator validator;
     bool hex;
-};
-
-static void setCheekBgColor(KMMXController& controller, uint8_t r, uint8_t g, uint8_t b) { controller.setCheekBackgroundColor(r, g, b); }
-static void setCheekFadeColor(KMMXController& controller, uint8_t r, uint8_t g, uint8_t b) { controller.setCheekFadeColor(r, g, b); }
-
-// Effect colour 1/2 set the gradient end they own and keep the other; colour 1 also drives the dual spiral/circle colour.
-static void setEffectColor1(KMMXController& controller, uint8_t r, uint8_t g, uint8_t b) {
-    uint8_t color2R, color2G, color2B;
-    auto& display = controller.displayControl();
-    display.getGradientBottomColor(color2R, color2G, color2B);
-    display.setGradientColors(r, g, b, color2R, color2G, color2B);
-    display.setDualSpiralColor(r, g, b);
-    display.setDualCircleColor(r, g, b);
-}
-
-static void setEffectColor2(KMMXController& controller, uint8_t r, uint8_t g, uint8_t b) {
-    uint8_t color1R, color1G, color1B;
-    auto& display = controller.displayControl();
-    display.getGradientTopColor(color1R, color1G, color1B);
-    display.setGradientColors(color1R, color1G, color1B, r, g, b);
-    display.setDualSpiralColor(color1R, color1G, color1B);
-    display.setDualCircleColor(color1R, color1G, color1B);
-}
-
-using RgbWriteHandler = void (*)(KMMXController&, uint8_t, uint8_t, uint8_t);
-
-class RgbWriteCallbacks : public NimBLECharacteristicCallbacks {
-   public:
-    RgbWriteCallbacks(const __FlashStringHelper* label, RgbWriteHandler handler) : label(label), handler(handler) {}
-
-    void onWrite(NimBLECharacteristic* pCharacteristic, NimBLEConnInfo& connInfo) override {
-        if (!BLEManager::instance) return;
-        const auto value = pCharacteristic->getValue();
-        if (value.length() < 3) return;
-        const uint8_t* data = value.data();
-        if (BLEManager::instance->debugEnabled) {
-            Serial.print(label);
-            Serial.print(F(" R="));
-            Serial.print(data[0]);
-            Serial.print(F(" G="));
-            Serial.print(data[1]);
-            Serial.print(F(" B="));
-            Serial.println(data[2]);
-        }
-        handler(BLEManager::instance->controller, data[0], data[1], data[2]);
-    }
-
-   private:
-    const __FlashStringHelper* label;
-    RgbWriteHandler handler;
 };
 
 class VisemeSettingsCallbacks : public NimBLECharacteristicCallbacks {
@@ -209,6 +151,72 @@ class FaceSizesCallbacks : public NimBLECharacteristicCallbacks {
         onRead(characteristic, info);  // Never leave a rejected payload as the readable value.
     }
 };
+
+// Grouped records: a write is the whole record or nothing; READ always returns the values in use.
+
+// Face state reads back the last eye and mouth written (gestures and lip sync do not change them).
+// Touched only on the NimBLE host task.
+static uint8_t eyeStateValue = 0, mouthStateValue = 0;
+
+static void logRecord(const __FlashStringHelper* label, bool accepted) {
+    if (!BLEManager::instance->debugEnabled) return;
+    Serial.print(label);
+    Serial.println(accepted ? F("applied") : F("rejected"));
+}
+
+class DisplayEffectCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
+        uint8_t bytes[GroupedRecords::DisplayEffectSize];
+        GroupedRecords::encode(BLEManager::instance->controller.getDisplayEffect(), bytes);
+        characteristic->setValue(bytes, sizeof(bytes));
+    }
+    void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& info) override {
+        const auto value = characteristic->getValue();
+        GroupedRecords::DisplayEffect effect;
+        const bool accepted = GroupedRecords::decode(value.data(), value.size(), Hub75DMA::ColorModeCount, effect);
+        if (accepted) BLEManager::instance->controller.setDisplayEffect(effect);
+        logRecord(F("[BLE] Display effect: "), accepted);
+        onRead(characteristic, info);  // Never leave a rejected payload as the readable value.
+    }
+};
+
+class LightingCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
+        uint8_t bytes[GroupedRecords::LightingSize];
+        GroupedRecords::encode(BLEManager::instance->controller.getLighting(), bytes);
+        characteristic->setValue(bytes, sizeof(bytes));
+    }
+    void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& info) override {
+        const auto value = characteristic->getValue();
+        GroupedRecords::Lighting lighting;
+        const bool accepted = GroupedRecords::decode(value.data(), value.size(), lighting);
+        if (accepted) BLEManager::instance->controller.setLighting(lighting);
+        logRecord(F("[BLE] Lighting: "), accepted);
+        onRead(characteristic, info);
+    }
+};
+
+class FaceStateCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
+        uint8_t bytes[GroupedRecords::FaceStateSize];
+        GroupedRecords::encode(GroupedRecords::FaceState{eyeStateValue, mouthStateValue}, bytes);
+        characteristic->setValue(bytes, sizeof(bytes));
+    }
+    void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& info) override {
+        const auto value = characteristic->getValue();
+        GroupedRecords::FaceState face;
+        const bool accepted = GroupedRecords::decode(value.data(), value.size(),
+            KMMXController::EyeStateCount, KMMXController::MouthStateCount, face);
+        if (accepted) {
+            eyeStateValue = face.eye;
+            mouthStateValue = face.mouth;
+            BLEManager::instance->controller.setFaceState(face);
+        }
+        logRecord(F("[BLE] Face state: "), accepted);
+        onRead(characteristic, info);
+    }
+};
+
 class VisemeScoresCallbacks : public NimBLECharacteristicCallbacks {
     void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
         const auto status = BLEManager::instance->controller.viseme().snapshot().status;
@@ -253,60 +261,8 @@ void BLEManager::setup() {
         ->setValue(reinterpret_cast<const uint8_t*>(FIRMWARE_GIT_COMMIT), sizeof(FIRMWARE_GIT_COMMIT) - 1);
 
     // Create characteristics with Read & Write properties
-    auto* displayBrightnessCharacteristic = pService->createCharacteristic(
-        BLE_DISPLAY_BRIGHTNESS_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* eyeStateCharacteristic = pService->createCharacteristic(
-        BLE_EYE_STATE_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* mouthStateCharacteristic = pService->createCharacteristic(
-        BLE_MOUTH_STATE_CHARACTERISTIC_UUID,
-        BLE_RW);
-
     auto* visemeCharacteristic = pService->createCharacteristic(
         BLE_VISEME_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* hornBrightnessCharacteristic = pService->createCharacteristic(
-        BLE_HORN_BRIGHTNESS_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* cheekBrightnessCharacteristic = pService->createCharacteristic(
-        BLE_CHEEK_BRIGHTNESS_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* cheekBgColorCharacteristic = pService->createCharacteristic(
-        BLE_CHEEK_BG_COLOR_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* cheekFadeColorCharacteristic = pService->createCharacteristic(
-        BLE_CHEEK_FADE_COLOR_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* displayColorModeCharacteristic = pService->createCharacteristic(
-        BLE_DISPLAY_COLOR_MODE_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* displayEffectColor1Characteristic = pService->createCharacteristic(
-        BLE_DISPLAY_EFFECT_COLOR1_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* displayEffectColor2Characteristic = pService->createCharacteristic(
-        BLE_DISPLAY_EFFECT_COLOR2_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* displayEffectOption1Characteristic = pService->createCharacteristic(
-        BLE_DISPLAY_EFFECT_OPTION1_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* displayEffectOption2Characteristic = pService->createCharacteristic(
-        BLE_DISPLAY_EFFECT_OPTION2_CHARACTERISTIC_UUID,
-        BLE_RW);
-
-    auto* displayEffectOption3Characteristic = pService->createCharacteristic(
-        BLE_DISPLAY_EFFECT_OPTION3_CHARACTERISTIC_UUID,
         BLE_RW);
 
     auto* rebootCharacteristic = pService->createCharacteristic(
@@ -352,6 +308,9 @@ void BLEManager::setup() {
     pService->createCharacteristic(BLE_VISEME_SCALES_UUID, BLE_RW)
         ->setCallbacks(new VisemeScalesCallbacks());
     pService->createCharacteristic(BLE_FACE_SIZES_UUID, BLE_RW)->setCallbacks(new FaceSizesCallbacks());
+    pService->createCharacteristic(BLE_DISPLAY_EFFECT_UUID, BLE_RW)->setCallbacks(new DisplayEffectCallbacks());
+    pService->createCharacteristic(BLE_LIGHTING_UUID, BLE_RW)->setCallbacks(new LightingCallbacks());
+    pService->createCharacteristic(BLE_FACE_STATE_UUID, BLE_RW)->setCallbacks(new FaceStateCallbacks());
     visemeScores = pService->createCharacteristic(BLE_VISEME_SCORES_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     visemeScores->setCallbacks(new VisemeScoresCallbacks());
     orientationStatus = pService->createCharacteristic(BLE_ORIENTATION_UUID,
@@ -369,58 +328,11 @@ void BLEManager::setup() {
     visemeSettings->setValue(settingsBytes, sizeof(settingsBytes));
 
     // Set default values for each characteristic
-    uint8_t brightnessValue = controller.displayControl().getBrightnessValue();
-    displayBrightnessCharacteristic->setValue(&brightnessValue, 1);
-
-    uint8_t eyeValue = 0x00;
-    eyeStateCharacteristic->setValue(&eyeValue, 1);
-
-    uint8_t mouthValue = 0x00;
-    mouthStateCharacteristic->setValue(&mouthValue, 1);
-
     uint8_t visemeValue = controller.getViseme();
     visemeCharacteristic->setValue(&visemeValue, 1);
 
     uint8_t slotMachineValue = controller.getSlotMachineEnabled();
     slotMachineEnableCharacteristic->setValue(&slotMachineValue, 1);
-
-    uint8_t hornValue = controller.getHornBrightness();
-    hornBrightnessCharacteristic->setValue(&hornValue, 1);
-
-    uint8_t cheekValue = controller.getCheekBrightness();
-    cheekBrightnessCharacteristic->setValue(&cheekValue, 1);
-
-    // Set default color values (RGB format)
-    uint32_t bgColor = controller.getCheekBackgroundColor();
-    uint8_t bgColorData[3] = {(uint8_t)(bgColor >> 16), (uint8_t)(bgColor >> 8), (uint8_t)bgColor};
-    cheekBgColorCharacteristic->setValue(bgColorData, 3);
-
-    uint32_t fadeColor = controller.getCheekFadeColor();
-    uint8_t fadeColorData[3] = {(uint8_t)(fadeColor >> 16), (uint8_t)(fadeColor >> 8), (uint8_t)fadeColor};
-    cheekFadeColorCharacteristic->setValue(fadeColorData, 3);
-
-    // Set display color mode
-    uint8_t colorMode = controller.displayControl().getColorMode();
-    displayColorModeCharacteristic->setValue(&colorMode, 1);
-
-    // Set effect color values
-    uint8_t color1R, color1G, color1B, color2R, color2G, color2B;
-    controller.displayControl().getGradientTopColor(color1R, color1G, color1B);
-    controller.displayControl().getGradientBottomColor(color2R, color2G, color2B);
-    uint8_t color1Data[3] = {color1R, color1G, color1B};
-    uint8_t color2Data[3] = {color2R, color2G, color2B};
-    displayEffectColor1Characteristic->setValue(color1Data, 3);
-    displayEffectColor2Characteristic->setValue(color2Data, 3);
-
-    // Set effect option values
-    uint8_t thickness = controller.displayControl().getEffectThickness();
-    displayEffectOption1Characteristic->setValue(&thickness, 1);
-
-    uint8_t speed = controller.displayControl().getEffectSpeed();
-    displayEffectOption2Characteristic->setValue(&speed, 1);
-
-    uint8_t direction = controller.displayControl().getEffectDirectionInverted();
-    displayEffectOption3Characteristic->setValue(&direction, 1);
 
     // Set motion detection & glitch control default values
     uint8_t motionFlags = controller.getMotionEnableFlags();
@@ -439,20 +351,7 @@ void BLEManager::setup() {
     #endif
 
     // Set callbacks for each characteristic (simple, direct callbacks)
-    displayBrightnessCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Display Brightness: "), setDisplayBrightness, [](KMMXController& c) -> uint8_t { return c.displayControl().getBrightnessValue(); }));
-    eyeStateCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Eye State: "), setEyeState, nullptr));
-    mouthStateCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Mouth State: "), setMouthState, nullptr));
     visemeCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Viseme: "), setVisemeState, [](KMMXController& c) -> uint8_t { return c.getViseme(); }, validBoolean));
-    hornBrightnessCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Horn Brightness: "), setHornBrightness, [](KMMXController& c) -> uint8_t { return c.getHornBrightness(); }));
-    cheekBrightnessCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Cheek Brightness: "), setCheekBrightness, [](KMMXController& c) -> uint8_t { return c.getCheekBrightness(); }));
-    cheekBgColorCharacteristic->setCallbacks(new RgbWriteCallbacks(F("[BLE] Cheek BG Color:"), setCheekBgColor));
-    cheekFadeColorCharacteristic->setCallbacks(new RgbWriteCallbacks(F("[BLE] Cheek Fade Color:"), setCheekFadeColor));
-    displayColorModeCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Display Color Mode: "), setDisplayColorMode, [](KMMXController& c) -> uint8_t { return c.displayControl().getColorMode(); }));
-    displayEffectColor1Characteristic->setCallbacks(new RgbWriteCallbacks(F("[BLE] Display Effect Color 1:"), setEffectColor1));
-    displayEffectColor2Characteristic->setCallbacks(new RgbWriteCallbacks(F("[BLE] Display Effect Color 2:"), setEffectColor2));
-    displayEffectOption1Characteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Display Effect Option 1 (Thickness): "), setDisplayEffectThickness, [](KMMXController& c) -> uint8_t { return c.displayControl().getEffectThickness(); }));
-    displayEffectOption2Characteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Display Effect Option 2 (Speed): "), setDisplayEffectSpeed, [](KMMXController& c) -> uint8_t { return c.displayControl().getEffectSpeed(); }));
-    displayEffectOption3Characteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Display Effect Option 3 (Direction Inverted): "), setDisplayEffectDirection, [](KMMXController& c) -> uint8_t { return c.displayControl().getEffectDirectionInverted(); }));
     rebootCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Reboot requested: "), rebootController, nullptr, validNonZero));
     slotMachineEnableCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Slot Machine: "), setSlotMachineEnabled, [](KMMXController& c) -> uint8_t { return c.getSlotMachineEnabled(); }, validBoolean));
     glitchTriggerCharacteristic->setCallbacks(new ByteWriteCallbacks(F("[BLE] Glitch Trigger: "), triggerGlitch, nullptr));

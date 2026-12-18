@@ -12,6 +12,9 @@ class HornLED {
     // Get the current brightness
     int getBrightness() const;
 
+    // The brightness it is fading toward (the last one set)
+    int getTargetBrightness() const { return targetBrightness; }
+
     // Update brightness gradually
     void update();
 

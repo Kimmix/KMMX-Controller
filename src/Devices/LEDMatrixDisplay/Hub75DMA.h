@@ -223,6 +223,7 @@ class Hub75DMA {
      *        5 = Dual Circle (rotating concentric circles effect)
      */
     void setColorMode(uint8_t mode);
+    static constexpr uint8_t ColorModeCount = 6;  // modes 0-5; setColorMode ignores the rest
 
     /**
      * @brief Gets the current color mode.

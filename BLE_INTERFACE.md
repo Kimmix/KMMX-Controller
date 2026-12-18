@@ -36,24 +36,13 @@ No pairing or encryption is required. Any client in range can use the operations
 
 ## Characteristics
 
-### Display Control
-
-| Name | UUID | Properties | Data Format | Description |
-|------|------|------------|-------------|-------------|
-| Display Brightness | `9fdfd124-966b-44f7-8331-778c4d1512fc` | READ, WRITE | `uint8_t` (0-100) | Controls overall display brightness. 0 = off, 100 = maximum brightness. |
-| Display Color Mode | `f5a6b7c8-d9e0-4f5a-b0c1-2d3e4f5a6b7c` | READ, WRITE | `uint8_t` | Selects display color mode/pattern. Mode-specific values. |
-| Display Effect Color 1 | `a6b7c8d9-e0f1-4a5b-c1d2-3e4f5a6b7c8d` | READ, WRITE | `uint8_t[3]` (RGB) | Primary effect color for gradients and dual patterns. Format: [R, G, B] (0-255 each). |
-| Display Effect Color 2 | `b7c8d9e0-f1a2-4b5c-d2e3-4f5a6b7c8d9e` | READ, WRITE | `uint8_t[3]` (RGB) | Secondary effect color for gradients. Format: [R, G, B] (0-255 each). |
-| Display Effect Option 1 | `c7d8e9f0-a1b2-4c5d-e2f3-4a5b6c7d8e9f` | READ, WRITE | `uint8_t` | Effect thickness parameter. Range depends on active effect. |
-| Display Effect Option 2 | `e7f8a9b0-c1d2-4e5f-a2b3-4c5d6e7f8a9b` | READ, WRITE | `uint8_t` | Effect animation speed. Higher values = faster animation. |
-| Display Effect Option 3 | `f7a8b9c0-d1e2-4f5a-b2c3-4d5e6f7a8b9c` | READ, WRITE | `uint8_t` (0/1) | Effect direction inversion. 0 = normal, 1 = inverted. |
+Display colour mode, effect colours and options, the display, horn and cheek brightness, the cheek colours, and the
+eye and mouth expression are set through the grouped records (see Grouped records).
 
 ### Facial Expressions
 
 | Name | UUID | Properties | Data Format | Description |
 |------|------|------------|-------------|-------------|
-| Eye State | `49a36bb2-1c66-4e5c-8ff3-28e55a64beb3` | READ, WRITE | `uint8_t` | Changes eye expression state. See expression mapping below. |
-| Mouth State | `f6a7b8c9-d0e1-4f5a-b1c2-3d4e5f6a7b8c` | READ, WRITE | `uint8_t` | Changes mouth expression state. See expression mapping below. |
 | Viseme | `493d06f3-0fa0-4a90-88f1-ebaed0da9b80` | READ, WRITE | `uint8_t` (0-1) | Controls automatic viseme/lip-sync system. See values below. |
 
 **Viseme Control Values:**
@@ -219,14 +208,111 @@ stay joined, and the nose rides on the mouth's top edge as the mouth grows. The 
 tear, blush and spiral effects, keep their size. Optional: vector-face firmware only; panels hide the control
 when it is absent.
 
-### LED Brightness Control
+### Grouped records
 
-| Name | UUID | Properties | Data Format | Description |
-|------|------|------------|-------------|-------------|
-| Horn Brightness | `a1b2c3d4-e5f6-4a5b-8c9d-0e1f2a3b4c5d` | READ, WRITE | `uint8_t` (0-100) | Controls horn LED brightness. 0 = off, 100 = maximum. |
-| Cheek Brightness | `b2c3d4e5-f6a7-4b5c-9d0e-1f2a3b4c5d6e` | READ, WRITE | `uint8_t` (0-100) | Controls cheek LED brightness. 0 = off, 100 = maximum. |
-| Cheek Background Color | `c3d4e5f6-a7b8-4c5d-9e0f-1a2b3c4d5e6f` | READ, WRITE | `uint8_t[3]` (RGB) | Sets cheek background color. Format: [R, G, B] (0-255 each). |
-| Cheek Fade Color | `d4e5f6a7-b8c9-4d5e-9f0a-1b2c3d4e5f6a` | READ, WRITE | `uint8_t[3]` (RGB) | Sets cheek fade/transition color. Format: [R, G, B] (0-255 each). |
+Three characteristics each carry, in one record, values that panels change together. A write applies every field
+at the same frame boundary, so no frame shows a palette's new colours on the old effect or the new eyes with the old
+mouth. They are the only way to set these values (see Compatibility).
+
+| Record | UUID | Properties | Length | Carries |
+|---|---|---|---|---|
+| Display effect | `b9725d0c-7546-4e0b-9b91-486e25012a02` | READ, WRITE | 11 bytes | Colour mode, effect colours 1 and 2, thickness, speed, direction |
+| Lighting | `b9725d0d-7546-4e0b-9b91-486e25012a02` | READ, WRITE | 10 bytes | Display, horn and cheek brightness, cheek background and fade colours |
+| Face state | `b9725d0e-7546-4e0b-9b91-486e25012a02` | READ, WRITE | 3 bytes | Eye state, mouth state |
+
+`b9725d02-…` stays retired and is not reused. None of the records notifies.
+
+**Rules shared by the three records**
+
+- Byte 0 is the record version, exactly `1`. A later layout gets a new version, not a reinterpretation of version 1.
+- Every field is a single byte (colours are `[R, G, B]`), so there is no endianness or struct padding to get wrong.
+- A write must be the full record. A wrong length, an unsupported version, or any field out of range is rejected and
+  changes nothing.
+- An accepted write is applied as one change, at a frame boundary: no frame shows some fields new and others old.
+  The write response is sent once the change is applied, so a read after it returns the new values.
+- READ always returns the values in use, including right after a rejected write. As with Viseme settings, a successful
+  transport write alone does not prove acceptance: compare the readback.
+- All records fit in one notification-sized payload (20 bytes or less).
+- None of these values is saved: they return to firmware defaults on restart.
+
+**Display effect (11 bytes)**
+
+| Offset | Type | Meaning / validation |
+|---|---|---|
+| 0 | uint8 | Version, exactly 1 |
+| 1 | uint8 | Color mode 0–5 (see below); any other value is rejected |
+| 2 | uint8[3] | Effect color 1, `[R, G, B]` |
+| 5 | uint8[3] | Effect color 2, `[R, G, B]` |
+| 8 | uint8 | Thickness, 0–255 (dual spiral and dual circle) |
+| 9 | uint8 | Speed, 0–255; higher is faster |
+| 10 | uint8 | Direction: 0 normal, 1 inverted; anything else rejected |
+
+Color modes: 0 gradient, 1 spiral, 2 plasma, 3 radial pulse, 4 dual spiral, 5 dual circle. Color 1 sets the gradient
+top and the dual spiral and dual circle colour; color 2 sets the gradient bottom.
+
+Golden bytes for Spiral, `#FF446C`, `#4276FF`, thickness 128, speed 200, inverted: `01 01 ff 44 6c 42 76 ff 80 c8 01`.
+
+**Lighting (10 bytes)**
+
+| Offset | Type | Meaning / validation |
+|---|---|---|
+| 0 | uint8 | Version, exactly 1 |
+| 1 | uint8 | Display brightness, 0–100 (100 = full panel brightness) |
+| 2 | uint8 | Horn brightness, 0–100 |
+| 3 | uint8 | Cheek brightness, 0–100 |
+| 4 | uint8[3] | Cheek background color, `[R, G, B]` |
+| 7 | uint8[3] | Cheek fade color, `[R, G, B]` |
+
+All three are percent: values above 100 are rejected, 0 is off and 100 is the hardware's full brightness. The
+controller drives the HUB75 panel and the cheek LEDs at a 0–255 level: the record converts display and cheek with
+`round(v × 255 / 100)` and reads back with `round(level × 100 / 255)`, so every value reads back as written. After a
+restart the panel starts at full brightness and reads as 100.
+
+The horn field is the user's setting, not the level a fade is passing through. While game mode flashes or dims the
+horn, READ still returns the setting, and a write during a game updates the brightness restored after the result
+(it shows at once unless a cue is playing).
+
+Golden bytes for display 80, horn 15, cheek 15, `#FF446C`, `#F9826C`: `01 50 0f 0f ff 44 6c f9 82 6c`.
+
+**Face state (3 bytes)**
+
+| Offset | Type | Meaning / validation |
+|---|---|---|
+| 0 | uint8 | Version, exactly 1 |
+| 1 | uint8 | Eye state 0–13 (see below); any other value is rejected |
+| 2 | uint8 | Mouth state 0–9 (see below); any other value is rejected |
+
+Eye states: 0 idle, 1 googly, 2 heart, 3 smile, 4 angry, 5 sad, 6 arrow, 7 O-eye, 8 cry, 9 doubted, 10 rounded,
+11 sharp, 12 giggle, 13 unimpressed. Mouth states: 0 idle, 1 wah, 2 eh, 3 pout, 4 drooling, 5 angry, 6 lower,
+7 shock, 8 small, 9 worry.
+
+A write sets the eye, then the mouth, with no frame drawn between them; this applies while lip sync is on and while
+a gesture shows a temporary expression as well. READ returns the last eye and mouth written (0 and 0 after a restart);
+gestures and lip sync do not change it.
+
+Golden bytes for eye 2, mouth 3: `01 02 03`.
+
+**Compatibility**
+
+- The separate characteristics these records replace were removed in 3.0. Panels before 3.0 require them and cannot
+  pair with 3.0 firmware; 3.0 panels need the three records.
+- The 13 removed UUIDs are retired and must not be reused:
+
+| Removed characteristic | Retired UUID | Now in |
+|---|---|---|
+| Display Brightness | `9fdfd124-966b-44f7-8331-778c4d1512fc` | Lighting |
+| Display Color Mode | `f5a6b7c8-d9e0-4f5a-b0c1-2d3e4f5a6b7c` | Display effect |
+| Display Effect Color 1 | `a6b7c8d9-e0f1-4a5b-c1d2-3e4f5a6b7c8d` | Display effect |
+| Display Effect Color 2 | `b7c8d9e0-f1a2-4b5c-d2e3-4f5a6b7c8d9e` | Display effect |
+| Display Effect Option 1 | `c7d8e9f0-a1b2-4c5d-e2f3-4a5b6c7d8e9f` | Display effect |
+| Display Effect Option 2 | `e7f8a9b0-c1d2-4e5f-a2b3-4c5d6e7f8a9b` | Display effect |
+| Display Effect Option 3 | `f7a8b9c0-d1e2-4f5a-b2c3-4d5e6f7a8b9c` | Display effect |
+| Horn Brightness | `a1b2c3d4-e5f6-4a5b-8c9d-0e1f2a3b4c5d` | Lighting |
+| Cheek Brightness | `b2c3d4e5-f6a7-4b5c-9d0e-1f2a3b4c5d6e` | Lighting |
+| Cheek Background Color | `c3d4e5f6-a7b8-4c5d-9e0f-1a2b3c4d5e6f` | Lighting |
+| Cheek Fade Color | `d4e5f6a7-b8c9-4d5e-9f0a-1b2c3d4e5f6a` | Lighting |
+| Eye State | `49a36bb2-1c66-4e5c-8ff3-28e55a64beb3` | Face state |
+| Mouth State | `f6a7b8c9-d0e1-4f5a-b1c2-3d4e5f6a7b8c` | Face state |
 
 ### System Control
 
@@ -276,30 +362,14 @@ While game mode is enabled, a completed proximity boop, or a write to Slot Machi
 
 ---
 
-## Color Behavior
-- **Display Effect Color 1**: Sets gradient top color, dual spiral color, and dual circle color
-- **Display Effect Color 2**: Sets gradient bottom color only; Color 1 is preserved for dual patterns
-
----
-
 ## Characteristic Summary by Hardware Version
 
 ### Available on Both V2 and V4
-✅ Display Brightness
-✅ Display Color Mode
-✅ Display Effect Colors (1, 2)
-✅ Display Effect Options (1, 2, 3)
-✅ Eye State
-✅ Mouth State
 ✅ Viseme
 ✅ Viseme Settings v2, Scales, Status v3 (3)
 ✅ Viseme scores
 ✅ Orientation v2 (reports unsupported on V2)
 ✅ Display FPS
-✅ Horn Brightness
-✅ Cheek Brightness
-✅ Cheek Background Color
-✅ Cheek Fade Color
 ✅ Firmware Commit
 ✅ Reboot
 ✅ Slot Machine Enable
@@ -313,10 +383,12 @@ While game mode is enabled, a completed proximity boop, or a write to Slot Machi
 ### V4 Only
 🆕 Fan Speed
 🆕 Face Sizes (vector-face firmware)
+🆕 Display effect, Lighting, Face state (grouped records, vector-face firmware 2.4+)
 
-**Total Characteristics:**
-- V2: 29 characteristics
-- V4: 31 characteristics (29 + fan control + face sizes)
+**Total Characteristics (3.0):**
+- V2: 16 characteristics listed above as common to both; this repository builds V4 only. V2 firmware before 3.0
+  keeps the 13 separate characteristics instead (29 in all) and has no grouped records.
+- V4: 21 characteristics (16 + fan control + face sizes + 3 grouped records)
 
 ---
 
@@ -329,5 +401,7 @@ While game mode is enabled, a completed proximity boop, or a write to Slot Machi
 | 2.1 | 2026-07 | Added BLE-controlled slot machine game mode |
 | 2.2 | 2026-12 | Added face sizes (eye, mouth and nose size, saved on the controller) |
 | 2.3 | 2026-12 | Added Slot Machine Spin and Recenter commands; noise gate threshold may be 0 |
+| 2.4 | 2026-12 | Added grouped records: Display effect, Lighting, Face state |
+| 3.0 | 2026-12 | Removed the 13 characteristics grouped by Display effect, Lighting and Face state (breaking: older panels cannot pair); Lighting display brightness is a percent of full panel brightness |
 
 Viseme session-only tuning revision: 2026-11-07. See protocol and compatibility above.
