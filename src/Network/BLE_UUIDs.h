@@ -60,3 +60,5 @@
 
 // Fan Control Characteristics
 #define BLE_FAN_SPEED_CHARACTERISTIC_UUID "f1f2f3f4-a1a2-4b1b-c1c2-d1d2d3d4d5f1"
+#define BLE_BOOP_TELEMETRY_UUID "edefd0f6-9848-48a3-bddf-e31a42a016f7"
+#define BLE_VISOR_UUID "63fd1f40-2748-4c99-9f24-5870b254bd01"

@@ -17,16 +17,16 @@
  *
  * VL6180X (Time-of-Flight):
  * - Measures distance in mm, inverts to proximity (closer = higher)
- * - Maps [50mm, 200mm] -> [1023, 0]; values <50mm clamp to 1023
+ * - Factory 50–200 mm or BLE-calibrated touch and empty distances.
  *
  * APDS9930 (IR Proximity):
  * - Applies offset correction and auto-calibration to raw values
  * - Dynamically adjusts to lighting conditions
  *
- * Both implementations use 5-sample median filtering and return cached
- * values on timeout/error.
+ * Both implementations use 5-sample median filtering. ToF drops cached
+ * values on range errors or after 300 ms without data.
  *
- * Boop thresholds (config.h):
+ * APDS thresholds (config.h), see VisorSettings for ToF:
  * - boopMinThreshold: Object enters boop range
  * - boopMaxThreshold: Full boop trigger point
  * - 1023: Triggers ANGRY state

@@ -18,20 +18,18 @@
  * - Median filtering for noise rejection (via base class)
  * - Automatic normalization to 0-1023 range
  * - I2C communication (default address 0x29)
- * - Continuous ranging with non-blocking reads (~50ms update rate)
+ * - Continuous ranging with non-blocking reads (30 ms period, ~33.3 Hz)
  */
 class VL6180XSensor : public BaseProximitySensor {
    private:
     VL6180X sensor;
 
-    // Constants for sensor data processing
-    static constexpr uint8_t VL6180X_MAX_RANGE = 200;      // Maximum reliable range in mm
-    static constexpr uint8_t VL6180X_MIN_RANGE = 50;        // Minimum valid range in mm (ignore very close readings)
-    static constexpr uint8_t VL6180X_ERROR_THRESHOLD = 250; // Values above this are errors
-
-    // Continuous ranging period. Must exceed one measurement (30ms max convergence
-    // set in setup() plus readout), so the sensor never blocks the sensor task.
-    static constexpr uint16_t RANGE_PERIOD_MS = 50;
+    // ST AN4545: 90% of the ranging period must exceed the convergence
+    // budget plus 5 ms of overhead. The sensor uses 10 ms period steps.
+    static constexpr uint16_t RANGE_PERIOD_MS = 30;
+    static constexpr uint8_t MAX_CONVERGENCE_MS = 20;
+    static_assert(RANGE_PERIOD_MS % 10 == 0 && 9 * RANGE_PERIOD_MS > 10 * (MAX_CONVERGENCE_MS + 5),
+                  "Invalid VL6180X continuous ranging timing");
 
     static constexpr uint8_t MODEL_ID = 0xB4;               // IDENTIFICATION__MODEL_ID value
     static constexpr unsigned long READY_TIMEOUT_MS = 200;   // Wait for device ready / VHV recalibration
@@ -40,18 +38,8 @@ class VL6180XSensor : public BaseProximitySensor {
     /** Wait until the sensor is idle and not recalibrating. */
     bool waitUntilReady();
 
-    /**
-     * Normalize distance reading to 0-1023 range.
-     *
-     * The VL6180X returns distance in millimeters. We need to:
-     * 1. Filter out invalid readings (errors, out of range)
-     * 2. Invert the reading (closer = higher value)
-     * 3. Map to 0-1023 range for boop compatibility
-     *
-     * @param distanceMm The raw distance reading in millimeters
-     * @return Normalized proximity value (0 = far/no object, 1023 = very close)
-     */
-    uint16_t normalizeDistance(uint8_t distanceMm);
+    bool startRanging();
+    uint32_t lastReady = 0;
 
    public:
     /**

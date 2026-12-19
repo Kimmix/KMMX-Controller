@@ -336,8 +336,15 @@ void KMMXController::drawOLEDSensorBars(const SensorData& sensors) {
     drawHorizontalBar(oledDisplay, TAP_BAR_X, TAP_BAR_Y, TAP_BAR_WIDTH, BAR_HEIGHT, tapLevel);
 
     // Proximity bar (equal width, on the RIGHT)
-    oledDisplay.drawText(PROX_LABEL_X, PROX_LABEL_Y, "P:");
-    if (boopInitialized) {
+    const auto tof = Visor::snapshot();
+    if (tof.status) {
+        char label[12];
+        if (tof.status == 1) snprintf(label, sizeof(label), "%u/%u", tof.raw, tof.proximity);
+        else if (tof.status == 2) snprintf(label, sizeof(label), "ERR %u", tof.error);
+        else snprintf(label, sizeof(label), "STALE");
+        oledDisplay.drawText(PROX_LABEL_X, PROX_LABEL_Y, label);
+    } else if (boopInitialized) {
+        oledDisplay.drawText(PROX_LABEL_X, PROX_LABEL_Y, "P:");
         // Proximity sensor initialized - show bar
         int proxLevel = fastMap<int>(sensors.proximity, SENSOR_MIN, SENSOR_MAX, 0, PROX_BAR_WIDTH);
         drawHorizontalBar(oledDisplay, PROX_BAR_X, PROX_BAR_Y, PROX_BAR_WIDTH, BAR_HEIGHT, proxLevel);

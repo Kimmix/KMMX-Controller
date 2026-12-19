@@ -6,7 +6,9 @@ void KMMXController::handleBoop() {
     if (now - lastBoopUpdate < 50) return;
     lastBoopUpdate = now;
 
-    const BoopResult result = boop.update(currentSensor.proximity, now);
+    const auto tof = Visor::snapshot();
+    const BoopResult result = tof.status ? boop.update(tof.proximity, now, &tof)
+                                         : boop.update(currentSensor.proximity, now);
 
     switch (result.event) {
         case BoopEvent::APPROACHING:
@@ -44,6 +46,13 @@ void KMMXController::handleBoop() {
             setStateIfDifferent(eyeState, EyeStateEnum::ANGRY, 0);
             setStateIfDifferent(mouthState, MouthStateEnum::ANGRYBOOP, 0);
             resetIdleTime();
+            break;
+
+        case BoopEvent::TIMEOUT:
+            if (eyeState.getState() == EyeStateEnum::BOOP || eyeState.getState() == EyeStateEnum::ANGRY)
+                eyeState.setState(EyeStateEnum::IDLE, false, 0);
+            if (mouthState.getState() == MouthStateEnum::BOOP || mouthState.getState() == MouthStateEnum::ANGRYBOOP)
+                mouthState.setState(MouthStateEnum::IDLE, false, 0);
             break;
 
         case BoopEvent::LOCKED_OUT:

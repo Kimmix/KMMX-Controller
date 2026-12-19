@@ -19,6 +19,8 @@ with tempfile.TemporaryDirectory() as temporary:
         print(name + ' passed', flush=True)
     run('viseme_scores', ['tests/viseme_scores.cpp', 'src/Renderer/VisemeCore.cpp'])
     run('fan_pwm', ['tests/fan_pwm.cpp', 'src/Devices/Fan/Fan.cpp'], ['-Itests/host', '-Isrc'])
+    run('visor', ['tests/visor.cpp', 'src/Devices/Proximity/Visor.cpp',
+                  'src/Devices/Proximity/VL6180XSensor.cpp', 'src/Devices/Proximity/BaseProximitySensor.cpp'], ['-Itests/host', '-Isrc'])
     run('boop', ['tests/boop.cpp', 'src/Renderer/Boop.cpp'], ['-Itests/host', '-Isrc'])
     run('vector_raster', ['tests/vector_raster.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Isrc'])
     run('vector_clip', ['tests/vector_clip.cpp', 'tests/clip_identity.cpp', 'src/Renderer/ClipPlayer.cpp', 'src/Renderer/VectorRasterizer.cpp'], ['-Itests/host', '-Isrc'])

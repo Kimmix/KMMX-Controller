@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "config.h"
+#include "Devices/Proximity/Visor.h"
 
 enum class BoopEvent {
     IDLE,
@@ -9,6 +10,7 @@ enum class BoopEvent {
     HELD,
     TOO_CLOSE,
     LOCKED_OUT,
+    TIMEOUT,
     RELEASED,
     INCOMPLETE_RELEASE
 };
@@ -23,6 +25,8 @@ class Boop {
    private:
     enum class State { IDLE, APPROACHING, HELD, RELEASING, TOO_CLOSE };
 
+    bool waitingForClear = false, clearing = false;
+    unsigned long activeSince = 0, clearSince = 0;
     State state = State::IDLE;
     unsigned long approachStartedAt = 0;
     unsigned long tooCloseStartedAt = 0;
@@ -32,6 +36,6 @@ class Boop {
     static float speedFor(unsigned long elapsed);
 
    public:
-    void reset() { state = State::IDLE; }
-    BoopResult update(uint16_t proximity, unsigned long now = millis());
+    void reset() { *this = Boop{}; }
+    BoopResult update(uint16_t proximity, unsigned long now = millis(), const Visor::Snapshot* tof = nullptr);
 };

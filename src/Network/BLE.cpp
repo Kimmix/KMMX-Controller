@@ -1,5 +1,8 @@
+#include "Devices/Proximity/Visor.h"
 #include "BLE.h"
 #include <Arduino.h>
+#include <atomic>
+#include <set>
 #include "config.h"
 #include "BLE_UUIDs.h"
 #include "GroupedRecords.h"
@@ -22,6 +25,29 @@ static const uint8_t BLE_MFG_DATA[] PROGMEM = {
     0x01, 0x00           // Version 1.0
 };
 
+// The NimBLE host serializes subscribe/disconnect callbacks. Only the flag
+// crosses tasks to the Arduino loop, which sends once for all subscribers.
+class BoopTelemetryCallbacks : public NimBLECharacteristicCallbacks {
+    std::set<uint16_t> subscribers;
+public:
+    std::atomic<bool> enabled{false};
+
+    void remove(uint16_t handle) {
+        subscribers.erase(handle);
+        enabled = !subscribers.empty();
+    }
+
+    void onSubscribe(NimBLECharacteristic*, NimBLEConnInfo& info, uint16_t flags) override {
+        if (flags & 1) {
+            subscribers.insert(info.getConnHandle());
+            enabled = true;
+        } else {
+            remove(info.getConnHandle());
+        }
+    }
+};
+static BoopTelemetryCallbacks boopCallbacks;
+
 // Simplified Server Callbacks - directly implement logic
 class ServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo) override {
@@ -32,6 +58,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     }
 
     void onDisconnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, int reason) override {
+        boopCallbacks.remove(connInfo.getConnHandle());
         if (BLEManager::instance && BLEManager::instance->debugEnabled) {
             Serial.print(F("[BLE] Client disconnected, reason: "));
             Serial.println(reason);
@@ -100,6 +127,18 @@ class ByteWriteCallbacks : public NimBLECharacteristicCallbacks {
     bool hex;
 };
 
+class VisorCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* c, NimBLEConnInfo&) override {
+        uint8_t bytes[20];
+        Visor::read(bytes);
+        c->setValue(bytes, sizeof(bytes));
+    }
+    void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& info) override {
+        const auto value = c->getValue();
+        Visor::write(value.data(), value.size());
+        onRead(c, info);
+    }
+};
 class VisemeSettingsCallbacks : public NimBLECharacteristicCallbacks {
     void onRead(NimBLECharacteristic* characteristic, NimBLEConnInfo&) override {
         uint8_t bytes[LipSync::SettingsSize];
@@ -256,6 +295,7 @@ void BLEManager::setup() {
 
     // Create BLE Service
     pService = pServer->createService(BLE_SERVICE_UUID);
+    pService->createCharacteristic(BLE_VISOR_UUID, BLE_RW)->setCallbacks(new VisorCallbacks());
 
     pService->createCharacteristic(BLE_FIRMWARE_GIT_COMMIT_UUID, NIMBLE_PROPERTY::READ)
         ->setValue(reinterpret_cast<const uint8_t*>(FIRMWARE_GIT_COMMIT), sizeof(FIRMWARE_GIT_COMMIT) - 1);
@@ -323,6 +363,8 @@ void BLEManager::setup() {
     uint8_t fpsBytes[2];
     encodeFps(fpsBytes);
     displayFps->setValue(fpsBytes, sizeof(fpsBytes));
+    boopTelemetry = pService->createCharacteristic(BLE_BOOP_TELEMETRY_UUID, NIMBLE_PROPERTY::NOTIFY, 6);
+    boopTelemetry->setCallbacks(&boopCallbacks);
     uint8_t settingsBytes[LipSync::SettingsSize];
     controller.viseme().readSettings(settingsBytes);
     visemeSettings->setValue(settingsBytes, sizeof(settingsBytes));
@@ -409,6 +451,19 @@ bool BLEManager::isConnected() const {
 }
 
 void BLEManager::update() {
+    if (boopTelemetry && boopCallbacks.enabled) {
+        // Fractional milliseconds carry over for 30 Hz. Skip missed frames
+        // after loop stalls and reuse the latest 30 ms sensor snapshot.
+        const uint32_t now = millis();
+        boopPhase += (now - lastBoopTick) * 30u;
+        lastBoopTick = now;
+        if (boopPhase >= 1000) {
+            boopPhase %= 1000;
+            uint8_t record[20];
+            Visor::read(record);
+            boopTelemetry->notify(record, 6); // v1 calibration prefix
+        }
+    }
     if (isConnected() && visemeScores && millis() - lastScoresNotify >= 100) {
         const auto status = controller.viseme().snapshot().status;
         visemeScores->notify(status.scoreWeights, sizeof(status.scoreWeights));

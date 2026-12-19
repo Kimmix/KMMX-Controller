@@ -1,41 +1,12 @@
 #include "VL6180XSensor.h"
-#include "Utils/Utils.h"  // Use shared utility functions
+#include "Visor.h"
 
-/**
- * Normalize distance reading to 0-1023 range.
- *
- * The VL6180X returns distance in millimeters (0-200mm typical range).
- * We need to invert this (closer = higher value) and map to 0-1023.
- */
-uint16_t VL6180XSensor::normalizeDistance(uint8_t distanceMm) {
-    // Check for error readings (VL6180X returns 255 for errors)
-    if (distanceMm >= VL6180X_ERROR_THRESHOLD) {
-        return 0;  // No valid object detected
-    }
-
-    // Filter out readings that are too close (likely sensor noise or object touching sensor)
-    if (distanceMm < VL6180X_MIN_RANGE) {
-        // Very close readings map to maximum proximity (1023)
-        return 1023;
-    }
-
-    // Filter out readings beyond max range
-    if (distanceMm > VL6180X_MAX_RANGE) {
-        return 0;  // Too far, no object detected
-    }
-
-    // Invert the distance (closer = higher value) and map to 0-1023
-    // When distance is VL6180X_MIN_RANGE (50mm), output should be 1023
-    // When distance is VL6180X_MAX_RANGE (200mm), output should be 0
-    uint16_t invertedDistance = VL6180X_MAX_RANGE - distanceMm;
-
-    // Map from [0, VL6180X_MAX_RANGE - VL6180X_MIN_RANGE] to [0, 1023]
-    // Use optimized fastMap from Utils
-    uint16_t normalized = fastMap<uint16_t>(invertedDistance, 0, VL6180X_MAX_RANGE - VL6180X_MIN_RANGE, 0, 1023);
-
-    return normalized;
+bool VL6180XSensor::setup() {
+    if (!startRanging()) return false;
+    Visor::begin();
+    lastReady = millis();
+    return true;
 }
-
 /**
  * Wait until the sensor reports device ready and any VHV recalibration is done.
  */
@@ -52,7 +23,7 @@ bool VL6180XSensor::waitUntilReady() {
 /**
  * Initialize the VL6180X sensor.
  */
-bool VL6180XSensor::setup() {
+bool VL6180XSensor::startRanging() {
     // Initialize buffer for sensor readings (via base class)
     initializeBuffer();
     sensorInitialized = false;
@@ -78,7 +49,7 @@ bool VL6180XSensor::setup() {
     sensor.configureDefault();
 
     // Reduce max convergence time for faster measurements
-    sensor.writeReg(VL6180X::SYSRANGE__MAX_CONVERGENCE_TIME, 30);  // 30ms max (default is 49ms)
+    sensor.writeReg(VL6180X::SYSRANGE__MAX_CONVERGENCE_TIME, MAX_CONVERGENCE_MS);
 
     // configureDefault() starts a VHV recalibration; let it finish before ranging
     if (!waitUntilReady()) return false;
@@ -101,31 +72,33 @@ bool VL6180XSensor::setup() {
 /**
  * Read and process data from the sensor.
  *
- * Non-blocking: the sensor ranges continuously in the background, so this only
- * checks the "new sample ready" flag (one register read) and collects the result
- * when there is one. Otherwise the last filtered value is returned.
+ * Normal reads are non-blocking. After a one-second stall the sensor task
+ * retries setup with bounded ready and warm-up waits.
+ * Stale data is also suppressed independently on the render task.
  */
 void VL6180XSensor::read(uint16_t *proximityData) {
-    if (!sensorInitialized) {
-        // Return safe default value (no object nearby) if sensor not initialized
-        *proximityData = 0;
-        return;
+    const uint32_t now = millis();
+    if (sensorInitialized) {
+        const uint8_t irq = sensor.readReg(VL6180X::RESULT__INTERRUPT_STATUS_GPIO);
+        if (!sensor.last_status && (irq & 7) == 4) {
+            const uint8_t status = sensor.readReg(VL6180X::RESULT__RANGE_STATUS);
+            bool ok = !sensor.last_status;
+            const uint8_t mm = sensor.readReg(VL6180X::RESULT__RANGE_VAL);
+            ok = ok && !sensor.last_status;
+            sensor.writeReg(VL6180X::SYSTEM__INTERRUPT_CLEAR, 1);
+            if (ok && !sensor.last_status) {
+                const uint8_t error = status >> 4;
+                if (now - lastReady >= 300 || error || mm >= 250) initializeBuffer();
+                if (!error && mm < 250) addProximityToBuffer(mm);
+                Visor::sample(mm, error, medianFilter());
+                lastReady = now;
+            }
+        }
     }
-
-    // Bits 2:0 == 0b100 means a new range sample is ready
-    if ((sensor.readReg(VL6180X::RESULT__INTERRUPT_STATUS_GPIO) & 0x07) != 0x04) {
-        *proximityData = cachedProximity;
-        return;
+    // A completed out-of-range sample is not a stalled device.
+    if (now - lastReady >= 1000) {
+        startRanging();
+        lastReady = millis();
     }
-
-    const uint8_t distance = sensor.readReg(VL6180X::RESULT__RANGE_VAL);
-    sensor.writeReg(VL6180X::SYSTEM__INTERRUPT_CLEAR, 0x01);
-
-    // Normalize distance to 0-1023 range
-    uint16_t normalized = normalizeDistance(distance);
-
-    // Add to buffer and apply median filter (via base class)
-    addProximityToBuffer(normalized);
-    cachedProximity = medianFilter();
-    *proximityData = cachedProximity;
+    *proximityData = Visor::snapshot().proximity;
 }

@@ -346,6 +346,78 @@ While game mode is enabled, a completed proximity boop, or a write to Slot Machi
 
 ---
 
+### Boop calibration and live ToF diagnostics (V4)
+
+Optional READ / WRITE characteristic `63fd1f40-2748-4c99-9f24-5870b254bd01` on the main service.
+Older builds may omit it. Read once when opening calibration and after commands.
+While a capture is pending, poll this record at about 5 Hz for the result and median.
+All multibyte fields are unsigned little-endian. This works even with motion bit 4 off.
+Status 0 means the VL6180X is unavailable, including when an APDS9930 is fitted.
+
+#### Boop telemetry (6 bytes)
+
+Optional NOTIFY characteristic `edefd0f6-9848-48a3-bddf-e31a42a016f7` on the main service.
+Each version 1 packet is exactly bytes 0–5 of the calibration record below. It contains
+version, sensor status, raw millimeters, range error and adjusted proximity (u16 LE).
+Subscribe only while the calibration panel is visible. Firmware targets 30 notifications
+per second using the latest snapshot. The VL6180X targets a 30 ms period (~33.3 Hz) with a 20 ms maximum convergence time. Consecutive
+notifications can contain the same sample. Do not count packets as distinct measurements.
+If telemetry is absent or stops arriving, show live readings as unavailable. Do not poll for live data.
+The calibration characteristic remains the only endpoint for settings and commands.
+
+#### Read (20 bytes)
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u8 | Version 1 |
+| 1 | u8 | 0 unavailable, 1 valid, 2 invalid range, 3 stale or waiting for first sample |
+| 2 | u8 | Last raw range in mm, use only with status 1 |
+| 3 | u8 | Range error from the upper nibble of RESULT__RANGE_STATUS. A distance ≥250 also gives status 2 |
+| 4 | u16 | Adjusted proximity after five-sample median filtering, 0–1023 |
+| 6 | u8 | Empty visor mm, default 200 |
+| 7 | u8 | Touch mm, default 50 |
+| 8 | u16 | Release threshold, default 80 |
+| 10 | u16 | Activation threshold, default 150 |
+| 12 | u16 | Full boop threshold, default 900 |
+| 14 | u8 | Last command result. 0 OK, 1 capturing empty, 2 capturing touch, 3 invalid or unsupported, 4 insufficient samples, 5 NVS save failed |
+| 15 | u8 | 1 calibrated, 0 factory mapping |
+| 16 | u16 | Age of last completed sample in ms, capped at 65535. Before first sample this reports uptime |
+| 18 | u8 | 1 preview or reset pending save, 0 otherwise |
+| 19 | u8 | Captured median in mm. Use only on successful completion of a capture |
+
+#### Write commands (hex)
+
+| Bytes | Action |
+|---|---|
+| `01 01` | Capture empty visor for 2 seconds |
+| `01 02` | Capture finger touching nose for 2 seconds |
+| `01 03` | Save the current mapping and thresholds to NVS across reboots |
+| `01 04` | Preview factory mapping and thresholds. Save separately to persist the reset |
+| `01 05` + 8 bytes | Preview calibrated settings using the layout of read offsets 6–13 |
+
+Read back the result after each write. Wait for each capture to finish before sending
+another command, since a new write supersedes the capture. At least 10 valid samples
+are required. Copy byte 19 into the corresponding draft field. Captures alone do
+not change the mapping. With no valid empty return, enter an empty distance manually.
+Use `0 ≤ touch ≤ empty − 5`, `empty ≤ 249` and `0 ≤ release < activation < full ≤ 1022`.
+Malformed previews leave active settings intact. Preview survives disconnect until reboot or replacement.
+
+For example, `01 05 2D 14 50 00 96 00 84 03` previews empty 45 mm, touch 20 mm,
+release 80, activation 150 and full 900. Check for near-zero proximity with a clear
+visor and a full boop on touch, then send `01 03`. Any nearby client can save settings
+under the existing unpaired BLE policy.
+
+Calibrated distance maps linearly from 0 at empty to 1022 at touch. A reading at least
+5 mm closer than touch gives 1023 (angry). Factory mapping saturates at 1023 at 50 mm.
+Approach starts above activation and completes at or above full. Release requires
+100 ms at or below release. At five seconds of continuous activity the face resets
+and waits for release. The APDS-only ten-second lockout does not apply to ToF.
+Invalid samples give zero proximity. After 300 ms without a sample the reading goes
+stale and the face resets. After a second without samples the sensor retries setup.
+The OLED shows raw mm / adjusted proximity, ERR with a code, or STALE.
+
+---
+
 ### Fan Control (V4 Only)
 
 **⚠️ V4 Hardware Only:** These characteristics are only available on KimmixControllerV4 boards. V2 boards do not have fan control hardware.
@@ -381,14 +453,16 @@ While game mode is enabled, a completed proximity boop, or a write to Slot Machi
 ✅ Glitch Intensity
 
 ### V4 Only
+🆕 Boop calibration and live ToF diagnostics (optional)
+🆕 Boop telemetry (optional)
 🆕 Fan Speed
 🆕 Face Sizes (vector-face firmware)
 🆕 Display effect, Lighting, Face state (grouped records, vector-face firmware 2.4+)
 
-**Total Characteristics (3.0):**
+**Total Characteristics:**
 - V2: 16 characteristics listed above as common to both; this repository builds V4 only. V2 firmware before 3.0
   keeps the 13 separate characteristics instead (29 in all) and has no grouped records.
-- V4: 21 characteristics (16 + fan control + face sizes + 3 grouped records)
+- V4: 23 with ToF calibration and telemetry, 22 with calibration only, 21 on earlier 3.0 builds
 
 ---
 

@@ -27,6 +27,9 @@ class BLEManager {
     uint32_t lastScoresNotify = 0;
     uint8_t lastVisemeStatus[LipSync::StatusSize] = {};
     uint32_t lastVisemeNotify = 0;
+    NimBLECharacteristic* boopTelemetry = nullptr;
+    uint32_t lastBoopTick = 0;
+    uint32_t boopPhase = 0;
     NimBLECharacteristic* orientationStatus = nullptr;
     uint32_t lastOrientationNotify = 0;
     NimBLECharacteristic* displayFps = nullptr;
